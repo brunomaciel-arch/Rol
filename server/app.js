@@ -1,0 +1,104 @@
+// Rol — núcleo de dados do aplicativo.
+//
+// NÃO há servidor de rede: nenhuma porta é aberta e não existe endereço de navegador.
+// As rotas (Express) são atendidas em memória: o processo principal do Electron recebe o
+// pedido da janela por IPC e o "injeta" diretamente no roteador (light-my-request).
+// Os dados de uma igreja só podem ser acessados no computador onde ela está, com a senha,
+// ou levados por backup/exportação.
+
+import express, { json } from 'express';
+import inject from 'light-my-request';
+import { iniciar, persistir, fecharConexao, DIR_DADOS, perfil } from './db.js';
+import { membros } from './rotas/membros.js';
+import { movimentacoes } from './rotas/movimentacoes.js';
+import { governo } from './rotas/governo.js';
+import { agenda } from './rotas/agenda.js';
+import { assembleias } from './rotas/assembleias.js';
+import { sistema } from './rotas/sistema.js';
+import { pastoral } from './rotas/pastoral.js';
+import { cadastros } from './rotas/cadastros.js';
+
+export { fecharConexao, DIR_DADOS, perfil };
+
+let app = null;
+
+function criarApp() {
+  const a = express();
+  a.disable('x-powered-by');
+  a.use(json({ limit: '5mb' }));
+  a.use('/api/membros', membros);
+  a.use('/api/movimentacoes', movimentacoes);
+  a.use('/api/governo', governo);
+  a.use('/api/agenda', agenda);
+  a.use('/api/assembleias', assembleias);
+  a.use('/api/sistema', sistema);
+  a.use('/api/pastoral', pastoral);
+  a.use('/api/cadastros', cadastros);
+  a.use((_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
+  // eslint-disable-next-line no-unused-vars
+  a.use((err, _req, res, _next) => {
+    const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
+    if (status >= 500) console.error(err);
+    const msg = status >= 500 ? `Erro interno: ${err.message}` : err.message;
+    res.status(status).json({
+      erro: msg,
+      ...(err.codigo ? { codigo: err.codigo } : {}),
+      ...(err.avisos ? { avisos: err.avisos } : {}),
+      ...(err.podeSubstituir ? { podeSubstituir: true } : {}),
+    });
+  });
+  return a;
+}
+
+export function inicializar() {
+  iniciar(); // só prepara as pastas: a igreja é escolhida (e destravada) na tela inicial
+  app = criarApp();
+}
+
+/**
+ * Atende um pedido da interface, em memória.
+ * @param {{ metodo: string, url: string, corpo?: unknown, binario?: Uint8Array, cabecalhos?: Record<string,string> }} p
+ * @returns {Promise<{ status: number, corpo: unknown, binario?: Buffer, arquivo?: string }>}
+ */
+export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos = {} }) {
+  if (!app) inicializar();
+  if (typeof url !== 'string' || !url.startsWith('/')) return { status: 400, corpo: { erro: 'Pedido inválido.' } };
+  const opcoes = { method: metodo, url: `/api${url}`, headers: { ...cabecalhos } };
+  if (binario) {
+    opcoes.payload = Buffer.from(binario);
+    opcoes.headers['content-type'] = 'application/octet-stream';
+  } else if (corpo !== undefined && metodo !== 'GET') {
+    opcoes.payload = corpo;
+  }
+  const r = await inject(app, opcoes);
+
+  // Toda alteração bem-sucedida é gravada, cifrada, no arquivo da igreja.
+  if (metodo !== 'GET' && r.statusCode < 400) {
+    try {
+      persistir();
+    } catch (e) {
+      console.error('Falha ao gravar:', e);
+      return { status: 500, corpo: { erro: `Os dados foram alterados mas não puderam ser gravados: ${e.message}` } };
+    }
+  }
+
+  const disposicao = r.headers['content-disposition'];
+  if (disposicao) {
+    let arquivo = /filename="([^"]+)"/.exec(disposicao)?.[1] ?? 'arquivo';
+    try {
+      arquivo = decodeURIComponent(arquivo);
+    } catch {
+      /* nome já legível */
+    }
+    return { status: r.statusCode, corpo: null, binario: r.rawPayload, arquivo };
+  }
+  let dados = null;
+  if (r.payload) {
+    try {
+      dados = JSON.parse(r.payload);
+    } catch {
+      dados = r.payload;
+    }
+  }
+  return { status: r.statusCode, corpo: dados };
+}

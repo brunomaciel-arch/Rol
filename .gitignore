@@ -1,0 +1,18 @@
+# dependências e saídas de build
+node_modules/
+dist/
+release/
+
+# dados locais (nunca versionar dados de igreja)
+dados/
+*.db
+*.db-wal
+*.db-shm
+*.sipb
+*.sipc
+SENHA-DEMONSTRACAO.txt
+
+# sistema
+.DS_Store
+Thumbs.db
+*.log

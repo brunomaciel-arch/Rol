@@ -1,0 +1,59 @@
+# Gera o instalador e a versão portátil do Rol para Windows sempre que uma tag
+# de versão (v1.0.0, v1.2.3…) é enviada ao GitHub, e publica os dois .exe numa Release.
+name: Release (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # necessário para criar a Release e anexar os arquivos
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Gerar .exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v6
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Usar a versão da tag (v1.2.3 → 1.2.3)
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Verificar tipos
+        run: npm run typecheck
+
+      - name: Testes
+        run: npm test
+
+      - name: Compilar a interface
+        run: npm run build
+
+      - name: Empacotar (instalador + portátil)
+        run: npx electron-builder --win --publish never
+
+      - name: Publicar a Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Rol ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/Rol-*-instalador.exe
+            release/Rol-*-portatil.exe

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Esta página não se conecta a nada: sem rede, sem formulário enviado, sem recursos externos. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Cadastro de membros · __TITULO__</title>
+<style>
+  :root {
+    --fundo: #121212; --cartao: #18181b; --cartao2: #1e1e22; --borda: #26262b; --borda2: #34343a;
+    --texto: #d4d4d8; --suave: #a1a1aa; --apagado: #71717a; --branco: #fafafa;
+    --ouro: #c5a059; --ouro-claro: #e3c98f; --ouro-escuro: #a8853f; --ouro-fundo: #2a2316;
+    --erro: #f87171; --ok: #34d399;
+    --serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --sans: Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.5 var(--sans); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  ::selection { background: rgba(197,160,89,.3); color: #fff; }
+  .pagina { max-width: 760px; margin: 0 auto; padding: 28px 18px 80px; }
+  header { text-align: center; padding: 18px 0 8px; }
+  .cruz { width: 52px; height: 52px; margin: 0 auto 14px; border: 1px solid rgba(197,160,89,.4); border-radius: 10px; display: grid; place-items: center; background: var(--cartao); }
+  .sobre { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--ouro); margin: 0; }
+  h1 { font: 600 34px/1.1 var(--serif); color: var(--branco); margin: 8px 0 6px; }
+  .igreja { color: var(--suave); margin: 0; }
+  .linha-ouro { height: 1px; background: linear-gradient(90deg, transparent, var(--ouro), transparent); opacity: .35; margin: 22px 0; }
+  .aviso { border: 1px solid var(--borda); background: var(--cartao); border-radius: 12px; padding: 14px 16px; font-size: 13.5px; color: var(--suave); }
+  .aviso b { color: var(--texto); font-weight: 600; }
+  .aviso.erro { border-color: rgba(248,113,113,.4); background: rgba(127,29,29,.15); color: #fecaca; }
+  .aviso.ouro { border-color: rgba(197,160,89,.35); background: var(--ouro-fundo); color: var(--ouro-claro); }
+  section { margin-top: 26px; }
+  .secao-titulo { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+  .secao-titulo h2 { font: 600 22px/1 var(--serif); color: var(--ouro-claro); margin: 0; }
+  .secao-titulo span { flex: 1; height: 1px; background: var(--borda); }
+  .nota { font-size: 12.5px; color: var(--apagado); margin: -6px 0 14px; }
+  .grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+  .inteiro { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .grade { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
+  label.campo { display: block; }
+  .rotulo { display: block; font-size: 12px; color: var(--suave); margin-bottom: 5px; }
+  .rotulo i { color: var(--ouro); font-style: normal; }
+  input[type=text], input[type=email], input[type=tel], input[type=date], select, textarea {
+    width: 100%; background: var(--cartao); border: 1px solid var(--borda2); color: var(--branco); border-radius: 8px;
+    padding: 10px 12px; font: inherit; font-size: 16px; outline: none; transition: border-color .15s;
+    min-height: 44px; appearance: none; -webkit-appearance: none;
+  }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--apagado) 50%), linear-gradient(135deg, var(--apagado) 50%, transparent 50%); background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.7) sepia(1) hue-rotate(5deg); opacity: .6; }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: var(--ouro); }
+  .invalido { border-color: var(--erro) !important; }
+  .dica { display: block; font-size: 11.5px; color: var(--apagado); margin-top: 4px; }
+  .opcoes { display: grid; gap: 8px; }
+  .opcao { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border: 1px solid var(--borda2); border-radius: 10px; background: var(--cartao); cursor: pointer; }
+  .opcao:has(input:checked) { border-color: var(--ouro); background: var(--ouro-fundo); }
+  .opcao input { margin-top: 3px; accent-color: var(--ouro); width: 17px; height: 17px; flex: none; }
+  .opcao small { display: block; color: var(--apagado); font-size: 12px; }
+  .parente { border: 1px solid var(--borda); background: var(--cartao2); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .parente-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .parente-topo h3 { margin: 0; font: 600 19px/1 var(--serif); color: var(--branco); }
+  .segmentos { display: inline-flex; border: 1px solid var(--borda2); border-radius: 9px; overflow: hidden; }
+  .segmentos button { background: transparent; border: 0; color: var(--suave); font: inherit; font-size: 13px; padding: 8px 12px; cursor: pointer; min-height: 38px; }
+  .segmentos button + button { border-left: 1px solid var(--borda2); }
+  .segmentos button[aria-pressed=true] { background: var(--ouro-fundo); color: var(--ouro-claro); }
+  .explica { font-size: 12px; color: var(--apagado); margin: 0 0 10px; }
+  .botao { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 9px; padding: 11px 18px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--borda2); background: var(--cartao2); color: var(--texto); min-height: 46px; text-decoration: none; }
+  .botao:hover { border-color: var(--apagado); }
+  .botao.primario { background: var(--ouro); border-color: var(--ouro); color: #17130a; }
+  .botao.primario:hover { background: var(--ouro-claro); }
+  .botao.fantasma { background: transparent; border-color: transparent; color: var(--suave); font-weight: 500; }
+  .botao.largo { width: 100%; }
+  .botao[disabled] { opacity: .5; cursor: not-allowed; }
+  .remover { background: transparent; border: 0; color: var(--apagado); cursor: pointer; font: inherit; font-size: 12.5px; padding: 6px; }
+  .remover:hover { color: var(--erro); }
+  .marcar { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; cursor: pointer; }
+  .marcar input { accent-color: var(--ouro); width: 18px; height: 18px; margin-top: 2px; flex: none; }
+  .erros { margin-top: 14px; }
+  .erros li { color: #fecaca; font-size: 13.5px; }
+  .pronto { text-align: center; }
+  .pronto .selo { width: 64px; height: 64px; border-radius: 50%; margin: 6px auto 14px; display: grid; place-items: center; border: 1px solid rgba(52,211,153,.4); background: rgba(6,78,59,.25); }
+  .pronto h2 { font: 600 28px/1.15 var(--serif); color: var(--branco); margin: 0 0 6px; }
+  .acoes { display: grid; gap: 10px; margin: 22px 0 8px; }
+  .passos { text-align: left; counter-reset: p; list-style: none; padding: 0; margin: 18px 0 0; }
+  .passos li { position: relative; padding: 0 0 12px 34px; font-size: 14px; color: var(--suave); }
+  .passos li::before { counter-increment: p; content: counter(p); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--ouro-escuro); color: var(--ouro-claro); font-size: 12px; display: grid; place-items: center; }
+  .codigo { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--apagado); letter-spacing: .05em; }
+  footer { margin-top: 40px; text-align: center; font-size: 12px; color: var(--apagado); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header>
+    <div class="cruz" aria-hidden="true"><svg viewBox="212 150 600 750" width="30" height="30"><defs><linearGradient id="g" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#ecd7a4"/><stop offset=".45" stop-color="#c9a45c"/><stop offset="1" stop-color="#9c7a38"/></linearGradient></defs><path d="M292 812V488A330 330 0 0 1 512 176A330 330 0 0 1 732 488V812" fill="none" stroke="#c9a45c" stroke-opacity=".45" stroke-width="22" stroke-linecap="round"/><path d="M232 812H792" stroke="#c9a45c" stroke-opacity=".8" stroke-width="26" stroke-linecap="round"/><path d="M312 872H712" stroke="#c9a45c" stroke-opacity=".45" stroke-width="20" stroke-linecap="round"/><path d="M480 290a32 32 0 0 1 64 0V408H640a32 32 0 0 1 0 64H544V812H480V472H384a32 32 0 0 1 0-64H480Z" fill="url(#g)"/></svg></div>
+    <p class="sobre">Cadastro de membros</p>
+    <h1 id="titulo">Ficha de cadastro</h1>
+    <p class="igreja" id="igreja"></p>
+  </header>
+  <div class="linha-ouro"></div>
+
+  <div id="falha" class="aviso erro" hidden></div>
+
+  <form id="form" novalidate autocomplete="on">
+    <div class="aviso">
+      Preencha com calma. Ao final, o formulário gera <b>um arquivo protegido</b> que você envia à secretaria da igreja.
+      <b>Nada é enviado pela internet por esta página</b>, e o arquivo só pode ser aberto pelo aplicativo da secretaria desta igreja.
+    </div>
+
+    <section>
+      <div class="secao-titulo"><h2>Seus dados</h2><span></span></div>
+      <div class="grade">
+        <label class="campo inteiro"><span class="rotulo">Nome completo <i>*</i></span><input type="text" name="nome" autocomplete="name" maxlength="200"></label>
+        <label class="campo"><span class="rotulo">Data de nascimento <i>*</i></span><input type="date" name="nascimento" autocomplete="bday"></label>
+        <label class="campo"><span class="rotulo">Gênero <i>*</i></span>
+          <select name="genero"><option value="">Selecione…</option><option value="M">Masculino</option><option value="F">Feminino</option></select></label>
+        <label class="campo"><span class="rotulo">Estado civil</span>
+          <select name="estado_civil"><option value="">—</option><option value="solteiro">Solteiro(a)</option><option value="casado">Casado(a)</option><option value="uniao_estavel">União estável</option><option value="viuvo">Viúvo(a)</option><option value="divorciado">Divorciado(a)</option><option value="separado">Separado(a)</option></select></label>
+        <label class="campo" id="campo-casamento" hidden><span class="rotulo">Data do casamento</span><input type="date" name="data_casamento"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="secao-titulo"><h2>Vínculo com a igreja</h2><span></span></div>
+      <div class="opcoes">
+        <label class="opcao"><input type="radio" name="situacao_declarada" value="membro"><span>Já sou membro desta igreja<small>Estou atualizando o meu cadastro.</small></span></label>
+        <label class="opcao"><input type="radio" name="situacao_declarada" value="deseja"><span>Desejo ser membro desta igreja<small>Por transferência, profissão de fé ou batismo — a recepção é feita pelo Conselho.</small></span></label>
+        <label class="opcao"><input type="radio" name="situacao_declarada" value="frequentador"><span>Frequento a igreja, sem ser membro</span></label>
+      </div>
+      <div class="grade" style="margin-top:12px">
+        <label class="campo inteiro" id="campo-anterior" hidden><span class="rotulo">Igreja de que vem (se houver)</span><input type="text" name="igreja_anterior" maxlength="200" placeholder="Ex.: Igreja Presbiteriana de …"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="secao-titulo"><h2>Batismo</h2><span></span></div>
+      <div class="grade">
+        <label class="campo"><span class="rotulo">Batizado(a) na</span>
+          <select name="batismo_tipo"><option value="">— (não sei / não fui batizado)</option><option value="infancia">Infância</option><option value="adulto">Idade adulta</option></select></label>
+        <label class="campo"><span class="rotulo">Data do batismo</span><input type="date" name="batismo_data"></label>
+        <label class="campo"><span class="rotulo">Igreja do batismo</span><input type="text" name="batismo_igreja" maxlength="200"></label>
+        <label class="campo"><span class="rotulo">Quem batizou</span><input type="text" name="batismo_oficiante" maxlength="200" placeholder="Rev. …"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="secao-titulo"><h2>Contato e endereço</h2><span></span></div>
+      <div class="grade">
+        <label class="campo"><span class="rotulo">Telefone / WhatsApp</span><input type="tel" name="telefone" autocomplete="tel" maxlength="40" placeholder="(00) 00000-0000"></label>
+        <label class="campo"><span class="rotulo">Outro telefone</span><input type="tel" name="telefone2" maxlength="40"></label>
+        <label class="campo inteiro"><span class="rotulo">E-mail</span><input type="email" name="email" autocomplete="email" maxlength="200"></label>
+        <label class="campo inteiro"><span class="rotulo">Logradouro</span><input type="text" name="logradouro" autocomplete="address-line1" maxlength="200" placeholder="Rua, avenida…"></label>
+        <label class="campo"><span class="rotulo">Número</span><input type="text" name="numero" maxlength="20"></label>
+        <label class="campo"><span class="rotulo">Complemento</span><input type="text" name="complemento" autocomplete="address-line2" maxlength="100"></label>
+        <label class="campo"><span class="rotulo">Bairro</span><input type="text" name="bairro" maxlength="100"></label>
+        <label class="campo"><span class="rotulo">CEP</span><input type="text" name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="10"></label>
+        <label class="campo"><span class="rotulo">Cidade</span><input type="text" name="cidade" autocomplete="address-level2" maxlength="100"></label>
+        <label class="campo"><span class="rotulo">UF</span><input type="text" name="uf" autocomplete="address-level1" maxlength="2" style="text-transform:uppercase"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="secao-titulo"><h2>Família</h2><span></span></div>
+      <p class="nota">Para cada familiar você escolhe: <b>cadastrar junto</b> (com os dados que souber) ou <b>deixar em aberto</b> — fica só o nome, e a própria pessoa poderá completar o cadastro depois, sem duplicar.</p>
+      <div id="familia"></div>
+      <div id="filhos"></div>
+      <button type="button" class="botao largo" id="add-filho">+ Adicionar filho(a)</button>
+    </section>
+
+    <section>
+      <div class="secao-titulo"><h2>Observações</h2><span></span></div>
+      <label class="campo"><span class="rotulo">Algo que a secretaria deva saber</span><textarea name="observacoes" maxlength="1000"></textarea></label>
+    </section>
+
+    <section>
+      <div class="aviso ouro">
+        <label class="marcar"><input type="checkbox" name="consentimento">
+          <span>Autorizo a <b id="igreja-consent"></b> a registrar e tratar estes dados — inclusive a minha convicção religiosa, dado pessoal sensível (LGPD, art. 11, I) — para fins de rol de membros e cuidado pastoral, sem compartilhamento com terceiros. Declaro que os dados de familiares foram informados com o conhecimento deles (ou como seu responsável legal, no caso de filhos menores).</span></label>
+      </div>
+      <ul class="erros" id="erros" hidden></ul>
+      <div style="margin-top:18px"><button type="submit" class="botao primario largo" id="gerar">Gerar arquivo de cadastro</button></div>
+    </section>
+  </form>
+
+  <div id="pronto" class="pronto" hidden>
+    <div class="selo" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M5 12.5l4.2 4.2L19 7" stroke="#34d399" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <h2>Arquivo de cadastro pronto</h2>
+    <p class="igreja">Agora é só entregá-lo à secretaria. <span class="codigo" id="nome-arquivo"></span></p>
+    <div class="acoes">
+      <a class="botao primario" id="enviar-link" hidden target="_blank" rel="noopener noreferrer">Enviar à secretaria (página de envio)</a>
+      <button type="button" class="botao" id="compartilhar" hidden>Compartilhar (WhatsApp, e-mail…)</button>
+      <button type="button" class="botao" id="baixar">Baixar o arquivo</button>
+      <button type="button" class="botao fantasma" id="copiar">Copiar como texto (para colar numa mensagem)</button>
+    </div>
+    <ol class="passos" id="passos"></ol>
+    <button type="button" class="botao fantasma" id="novo">Preencher outro cadastro</button>
+  </div>
+
+  <footer>
+    <p>Arquivo protegido com criptografia de ponta a ponta (RSA-OAEP 3072 + AES-256-GCM).<br>
+    Código da igreja: <span class="codigo" id="impressao"></span><br>
+    Formulário gerado pelo <b style="color:var(--ouro)">Rol</b>, secretaria da igreja local.</p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+const CFG = /*__CONFIG__*/null;
+
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...filhos) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const f of filhos.flat()) if (f != null) e.append(f.nodeType ? f : document.createTextNode(f));
+  return e;
+};
+const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function falhar(msg) {
+  const f = $('#falha');
+  f.textContent = msg;
+  f.hidden = false;
+}
+
+// ------------------------------------------------------------------ início
+if (!CFG || !CFG.chave) {
+  falhar('Este formulário está incompleto. Peça à secretaria da igreja um novo formulário gerado pelo aplicativo.');
+  $('#form').hidden = true;
+} else {
+  $('#igreja').textContent = CFG.igreja || '';
+  $('#igreja-consent').textContent = CFG.igrejaNome || 'igreja';
+  $('#impressao').textContent = CFG.impressaoFormatada || '';
+  if (CFG.alvo) {
+    $('#titulo').textContent = 'Complete o seu cadastro';
+    const f = $('#form');
+    f.nome.value = CFG.alvo.nome || '';
+    if (CFG.alvo.nascimento) f.nascimento.value = CFG.alvo.nascimento;
+    if (CFG.alvo.genero) f.genero.value = CFG.alvo.genero;
+  }
+  if (!(window.crypto && crypto.subtle)) {
+    falhar('Este navegador não permite gerar o arquivo protegido aqui. Abra este formulário no Chrome, Edge, Firefox ou Safari atualizados (se veio por WhatsApp, use “Abrir com…” e escolha um navegador).');
+    $('#gerar').disabled = true;
+  }
+}
+for (const i of document.querySelectorAll('input[type=date]')) i.max = hoje();
+
+// Campos que dependem de outros
+const form = $('#form');
+const atualizarDependentes = () => {
+  $('#campo-casamento').hidden = !['casado', 'uniao_estavel'].includes(form.estado_civil.value);
+  const sit = form.querySelector('input[name=situacao_declarada]:checked')?.value;
+  $('#campo-anterior').hidden = sit !== 'deseja' && sit !== 'frequentador';
+};
+form.addEventListener('change', atualizarDependentes);
+
+// ------------------------------------------------------------------ família
+const MODOS = [['', 'Não informar'], ['completo', 'Cadastrar junto'], ['aberto', 'Deixar em aberto']];
+
+function blocoParente({ chave, titulo, filho = false, remover = null, modoInicial = '' }) {
+  const estado = { modo: modoInicial };
+  const raiz = el('div', { class: 'parente', 'data-chave': chave });
+  const botoes = MODOS.filter(([m]) => !(filho && m === '')).map(([m, r]) =>
+    el('button', { type: 'button', 'aria-pressed': String(m === estado.modo), onclick: () => definir(m) }, r));
+  const topo = el('div', { class: 'parente-topo' }, el('h3', {}, titulo), el('div', { class: 'segmentos' }, botoes));
+  if (remover) topo.append(el('button', { type: 'button', class: 'remover', onclick: remover }, 'Remover'));
+  const corpo = el('div');
+  raiz.append(topo, corpo);
+
+  const campo = (rotulo, input, cls = '', dica = null) =>
+    el('label', { class: 'campo ' + cls }, el('span', { class: 'rotulo' }, rotulo), input, dica ? el('span', { class: 'dica' }, dica) : null);
+
+  function definir(m) {
+    // preserva o que já foi digitado ao trocar de modo
+    const antes = {};
+    for (const i of corpo.querySelectorAll('[data-k]')) antes[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value;
+    estado.modo = m;
+    botoes.forEach((b, i) => b.setAttribute('aria-pressed', String(MODOS.filter(([x]) => !(filho && x === ''))[i][0] === m)));
+    corpo.replaceChildren();
+    if (!m) return;
+    const inp = (k, tipo = 'text', extra = {}) => {
+      const i = el('input', { type: tipo, 'data-k': k, ...extra });
+      if (tipo === 'checkbox') i.checked = !!antes[k];
+      else if (antes[k]) i.value = antes[k];
+      if (tipo === 'date') i.max = hoje();
+      return i;
+    };
+    if (m === 'aberto') {
+      corpo.append(
+        el('p', { class: 'explica' }, 'Fica registrado só o nome (e o nascimento, se souber). A própria pessoa poderá completar o cadastro depois.'),
+        el('div', { class: 'grade' },
+          campo(el('span', {}, 'Nome completo ', el('i', {}, '*')), inp('nome', 'text', { maxlength: 200 })),
+          campo('Nascimento (se souber)', inp('nascimento', 'date')),
+          filho ? campo('Gênero', selecaoGenero(antes.genero)) : null,
+        ),
+      );
+    } else {
+      const g = el('div', { class: 'grade' },
+        campo(el('span', {}, 'Nome completo ', el('i', {}, '*')), inp('nome', 'text', { maxlength: 200 }), 'inteiro'),
+        campo('Data de nascimento', inp('nascimento', 'date')),
+        filho ? campo('Gênero', selecaoGenero(antes.genero)) : campo('Telefone', inp('telefone', 'tel', { maxlength: 40 })),
+      );
+      if (filho) g.append(campo('Data do batismo (se batizado)', inp('batismo_data', 'date')));
+      else g.append(campo('E-mail', inp('email', 'email', { maxlength: 200 })));
+      g.append(el('label', { class: 'marcar inteiro', style: 'margin-top:4px' }, inp('membro', 'checkbox'), el('span', {}, 'É membro desta igreja')));
+      corpo.append(g);
+    }
+  }
+  function selecaoGenero(v) {
+    const s = el('select', { 'data-k': 'genero' }, el('option', { value: '' }, '—'), el('option', { value: 'M' }, 'Masculino'), el('option', { value: 'F' }, 'Feminino'));
+    if (v) s.value = v;
+    return s;
+  }
+  definir(estado.modo);
+
+  return {
+    raiz,
+    ler() {
+      if (!estado.modo) return null;
+      const dados = {};
+      for (const i of corpo.querySelectorAll('[data-k]')) {
+        const v = i.type === 'checkbox' ? i.checked : i.value.trim();
+        if (v !== '' && v !== false) dados[i.dataset.k] = v;
+      }
+      return { modo: estado.modo, dados };
+    },
+    marcarInvalido(k) { corpo.querySelector(`[data-k="${k}"]`)?.classList.add('invalido'); },
+  };
+}
+
+const parentes = {
+  conjuge: blocoParente({ chave: 'conjuge', titulo: 'Cônjuge' }),
+  pai: blocoParente({ chave: 'pai', titulo: 'Pai' }),
+  mae: blocoParente({ chave: 'mae', titulo: 'Mãe' }),
+};
+$('#familia').append(parentes.conjuge.raiz, parentes.pai.raiz, parentes.mae.raiz);
+const filhos = [];
+let nFilhos = 0;
+$('#add-filho').addEventListener('click', () => {
+  nFilhos++;
+  const b = blocoParente({
+    chave: 'filho' + nFilhos, titulo: 'Filho(a)', filho: true, modoInicial: 'completo',
+    remover: () => { b.raiz.remove(); filhos.splice(filhos.indexOf(b), 1); },
+  });
+  filhos.push(b);
+  $('#filhos').append(b.raiz);
+  b.raiz.querySelector('[data-k=nome]')?.focus();
+});
+
+// ------------------------------------------------------------------ validação
+const CAMPOS = ['nome', 'nascimento', 'genero', 'estado_civil', 'data_casamento', 'batismo_tipo', 'batismo_data', 'batismo_igreja', 'batismo_oficiante',
+  'telefone', 'telefone2', 'email', 'logradouro', 'numero', 'complemento', 'bairro', 'cep', 'cidade', 'uf', 'observacoes'];
+const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+
+function coletar() {
+  const erros = [];
+  for (const i of form.querySelectorAll('.invalido')) i.classList.remove('invalido');
+  const t = {};
+  for (const k of CAMPOS) {
+    const v = (form[k]?.value ?? '').trim();
+    if (v) t[k] = k === 'uf' ? v.toUpperCase() : v;
+  }
+  if (!['casado', 'uniao_estavel'].includes(t.estado_civil)) delete t.data_casamento;
+  const ruim = (k, msg) => { form[k]?.classList.add('invalido'); erros.push(msg); };
+  if (!t.nome || t.nome.length < 3 || !t.nome.includes(' ')) ruim('nome', 'Informe o seu nome completo.');
+  if (!t.nascimento) ruim('nascimento', 'Informe a sua data de nascimento.');
+  if (!t.genero) ruim('genero', 'Informe o gênero.');
+  for (const k of ['nascimento', 'data_casamento', 'batismo_data']) if (t[k] && t[k] > hoje()) ruim(k, 'Há uma data no futuro.');
+  if (t.email && !emailOk(t.email)) ruim('email', 'E-mail inválido.');
+  const sit = form.querySelector('input[name=situacao_declarada]:checked')?.value;
+  if (!sit) erros.push('Informe o seu vínculo com a igreja.');
+
+  const familia = {};
+  for (const [k, b] of Object.entries(parentes)) {
+    const r = b.ler();
+    if (!r) continue;
+    if (!r.dados.nome || r.dados.nome.length < 3) { b.marcarInvalido('nome'); erros.push(`Família: informe o nome (${k === 'conjuge' ? 'cônjuge' : k === 'mae' ? 'mãe' : 'pai'}) ou escolha “Não informar”.`); }
+    if (r.dados.email && !emailOk(r.dados.email)) { b.marcarInvalido('email'); erros.push('Família: e-mail inválido.'); }
+    familia[k] = r;
+  }
+  familia.filhos = [];
+  filhos.forEach((b, i) => {
+    const r = b.ler();
+    if (!r.dados.nome || r.dados.nome.length < 3) { b.marcarInvalido('nome'); erros.push(`Filho(a) ${i + 1}: informe o nome ou remova.`); }
+    familia.filhos.push(r);
+  });
+  if (!form.consentimento.checked) erros.push('Marque a autorização de uso dos dados para gerar o arquivo.');
+
+  return {
+    erros,
+    payload: {
+      versao: 1,
+      alvo_id: CFG.alvo ? CFG.alvo.id : null,
+      titular: t,
+      situacao_declarada: sit || null,
+      igreja_anterior: (form.igreja_anterior.value || '').trim() || null,
+      familia,
+      consentimento: { aceito: true, em: new Date().toISOString(), texto: 'LGPD art. 11, I — rol de membros e cuidado pastoral' },
+    },
+  };
+}
+
+// ------------------------------------------------------------------ cifragem
+const b64 = (buf) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const aleatorio = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => x.toString(16).padStart(2, '0')).join('');
+
+async function cifrar(payload) {
+  const publica = await crypto.subtle.importKey('spki', deB64(CFG.chave), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const bruta = await crypto.subtle.exportKey('raw', aes);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const claro = new TextEncoder().encode(JSON.stringify(payload));
+  const [chave, dados] = await Promise.all([
+    crypto.subtle.encrypt({ name: 'RSA-OAEP' }, publica, bruta),
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, claro),
+  ]);
+  return { formato: 'secretaria-ipb-cadastro', versao: 1, igreja: CFG.impressao, envio: payload.envio, chave: b64(chave), iv: b64(iv), dados: b64(dados) };
+}
+
+let arquivo = null; // { nome, texto }
+
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const { erros, payload } = coletar();
+  const lista = $('#erros');
+  lista.replaceChildren(...erros.map((e) => el('li', {}, e)));
+  lista.hidden = !erros.length;
+  if (erros.length) { form.querySelector('.invalido')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  const botao = $('#gerar');
+  botao.disabled = true;
+  botao.textContent = 'Protegendo os dados…';
+  try {
+    payload.envio = aleatorio(16);
+    payload.enviado_em = new Date().toISOString();
+    const env = await cifrar(payload);
+    const slug = String(CFG.perfil || 'igreja').replace(/[^a-z0-9-]/gi, '').slice(0, 30);
+    arquivo = { nome: `cadastro-${slug}-${hoje()}-${payload.envio.slice(0, 6)}.sipc`, texto: JSON.stringify(env) };
+    mostrarPronto();
+  } catch (e) {
+    falhar('Não foi possível gerar o arquivo neste navegador: ' + (e && e.message ? e.message : e));
+  } finally {
+    botao.disabled = false;
+    botao.textContent = 'Gerar arquivo de cadastro';
+  }
+});
+
+function blob(tipo) { return new Blob([arquivo.texto], { type: tipo }); }
+
+function baixar() {
+  const a = el('a', { href: URL.createObjectURL(blob('application/octet-stream')), download: arquivo.nome });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+function arquivoParaCompartilhar() {
+  // Alguns celulares só compartilham tipos conhecidos: tenta .sipc e, se recusado, .txt.
+  const opcoes = [new File([arquivo.texto], arquivo.nome, { type: 'application/octet-stream' }), new File([arquivo.texto], arquivo.nome.replace(/\.sipc$/, '.txt'), { type: 'text/plain' })];
+  return opcoes.find((f) => navigator.canShare && navigator.canShare({ files: [f] })) || null;
+}
+
+function mostrarPronto() {
+  form.hidden = true;
+  $('#falha').hidden = true;
+  $('#pronto').hidden = false;
+  $('#nome-arquivo').textContent = arquivo.nome;
+  const passos = [];
+  if (CFG.link_envio) {
+    const l = $('#enviar-link');
+    l.href = CFG.link_envio;
+    l.hidden = false;
+    passos.push('Toque em “Baixar o arquivo” e guarde-o.', 'Toque em “Enviar à secretaria”: na página que abrir, anexe o arquivo baixado e confirme o envio.');
+  }
+  $('#compartilhar').hidden = !arquivoParaCompartilhar();
+  if (!CFG.link_envio) passos.push('Envie o arquivo à secretaria da igreja: compartilhe pelo WhatsApp ou e-mail, ou baixe e entregue como preferir.');
+  passos.push('Pronto. A secretaria confere o cadastro no aplicativo da igreja antes de registrá-lo.');
+  $('#passos').replaceChildren(...passos.map((p) => el('li', {}, p)));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+$('#baixar').addEventListener('click', baixar);
+$('#compartilhar').addEventListener('click', async () => {
+  const f = arquivoParaCompartilhar();
+  if (!f) return baixar();
+  try {
+    await navigator.share({ files: [f], title: 'Cadastro — ' + (CFG.igrejaNome || 'igreja') });
+  } catch (e) {
+    if (e && e.name !== 'AbortError') baixar();
+  }
+});
+$('#copiar').addEventListener('click', async () => {
+  const b = $('#copiar');
+  try {
+    await navigator.clipboard.writeText(arquivo.texto);
+    b.textContent = 'Copiado! Cole numa mensagem para a secretaria.';
+  } catch {
+    const t = el('textarea', { readonly: true, style: 'margin-top:10px;font:11px monospace;min-height:120px' });
+    t.value = arquivo.texto;
+    b.after(t);
+    t.select();
+    b.textContent = 'Selecione e copie o texto abaixo';
+  }
+});
+$('#novo').addEventListener('click', () => location.reload());
+
+// Avisa antes de fechar com dados digitados e não gerados.
+let sujo = false;
+form.addEventListener('input', (e) => { sujo = true; e.target.classList?.remove('invalido'); });
+window.addEventListener('beforeunload', (e) => { if (sujo && !arquivo) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>

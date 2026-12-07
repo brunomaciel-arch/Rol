@@ -1,0 +1,405 @@
+// Camada de banco: SQLite embutido no Electron (node:sqlite), sem dependências nativas.
+//
+// Cada igreja é um arquivo .sipb em dados/perfis/, com o banco inteiro cifrado (ver cripto.js).
+// Ao abrir a igreja com a senha, o banco é decifrado SOMENTE para a memória; toda alteração
+// é gravada de volta, cifrada, por persistir(). Nenhum dado de membro fica em claro no disco.
+//
+// Ao lado de cada .sipb há um <id>.json com o que a tela inicial precisa mostrar (nome,
+// cidade, presbitério, quantidade de membros) — nenhum dado pessoal.
+//
+// Arquivos .db de versões anteriores (sem senha) aparecem na lista e são protegidos ao abrir.
+
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { derivarEstado } from './regras/situacao.js';
+import { pastaDadosPadrao } from './caminho-dados.js';
+import { gerarSenha, formatarSenha, derivarChave, novoSal, cifrar, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario } from './cripto.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const RAIZ = path.resolve(__dirname, '..');
+export const DIR_DADOS = pastaDadosPadrao();
+export const DIR_PERFIS = path.join(DIR_DADOS, 'perfis');
+export const DIR_BACKUPS = path.join(DIR_DADOS, 'backups');
+const ARQ_ULTIMO = path.join(DIR_DADOS, 'perfil-ativo.txt');
+const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+export const VERSAO_ESQUEMA = 4;
+export const EXT = '.sipb';
+
+let conexao = null;
+let perfilAtivo = null;
+let chave = null;
+let sal = null;
+
+export function iniciar() {
+  for (const d of [DIR_DADOS, DIR_PERFIS, DIR_BACKUPS]) fs.mkdirSync(d, { recursive: true });
+}
+
+export function slugify(nome) {
+  return (
+    nome
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || 'igreja'
+  );
+}
+
+function validarId(id) {
+  if (!/^[a-z0-9-]+$/.test(id || '')) throw erro(400, 'Identificador de igreja inválido.');
+  return id;
+}
+export const arquivoProtegido = (id) => path.join(DIR_PERFIS, `${validarId(id)}${EXT}`);
+const arquivoInfo = (id) => path.join(DIR_PERFIS, `${validarId(id)}.json`);
+const arquivoLegado = (id) => path.join(DIR_PERFIS, `${validarId(id)}.db`);
+
+export function idLivre(nome) {
+  const base = slugify(nome);
+  let id = base;
+  let n = 2;
+  const ocupado = (x) => [EXT, '.db'].some((e) => fs.existsSync(path.join(DIR_PERFIS, x + e)));
+  while (ocupado(id)) id = `${base}-${n++}`;
+  return id;
+}
+
+export function carimbo() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+// ---------------------------------------------------------------- esquema
+function migrar(c) {
+  const colunas = (tabela) => new Set(c.prepare(`PRAGMA table_info(${tabela})`).all().map((x) => x.name));
+  const oficios = colunas('oficios');
+  for (const [col, tipo] of [['telefone', 'TEXT'], ['email', 'TEXT'], ['presbiterio', 'TEXT']]) {
+    if (!oficios.has(col)) c.exec(`ALTER TABLE oficios ADD COLUMN ${col} ${tipo}`);
+  }
+  // v3: concílio/modalidade e união pregação + culto nos atos pastorais
+  const atos = colunas('atos_pastorais');
+  if (!atos.has('subtipo')) c.exec('ALTER TABLE atos_pastorais ADD COLUMN subtipo TEXT');
+  if (!atos.has('combinado')) c.exec('ALTER TABLE atos_pastorais ADD COLUMN combinado INTEGER NOT NULL DEFAULT 0');
+  c.exec(`UPDATE atos_pastorais SET tipo = 'reuniao_concilio', subtipo = 'conselho' WHERE tipo = 'reuniao_conselho';
+          UPDATE atos_pastorais SET tipo = 'reuniao_concilio', subtipo = 'presbiterio' WHERE tipo = 'reuniao_presbiterio';`);
+  // v4: família por vínculo (pai_id/mae_id), cadastros em aberto e chaves do formulário
+  const pessoas = colunas('pessoas');
+  for (const [col, def] of [
+    ['pai_id', 'INTEGER REFERENCES pessoas(id) ON DELETE SET NULL'],
+    ['mae_id', 'INTEGER REFERENCES pessoas(id) ON DELETE SET NULL'],
+    ['cadastro_aberto', 'INTEGER NOT NULL DEFAULT 0'],
+    ['citado_por', 'INTEGER REFERENCES pessoas(id) ON DELETE SET NULL'],
+    ['origem', 'TEXT'],
+  ]) {
+    if (!pessoas.has(col)) c.exec(`ALTER TABLE pessoas ADD COLUMN ${col} ${def}`);
+  }
+  if (!pessoas.has('pai_id')) {
+    // Liga a filiação digitada como texto às pessoas já cadastradas com o mesmo nome.
+    c.exec(`UPDATE pessoas SET pai_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.pai_nome AND q.id != pessoas.id LIMIT 1) WHERE pai_nome IS NOT NULL AND pai_id IS NULL;
+            UPDATE pessoas SET mae_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.mae_nome AND q.id != pessoas.id LIMIT 1) WHERE mae_nome IS NOT NULL AND mae_id IS NULL;`);
+  }
+  // Índices da família (a ficha busca filhos por pai_id/mae_id).
+  c.exec(`CREATE INDEX IF NOT EXISTS ix_pessoas_pai ON pessoas(pai_id);
+          CREATE INDEX IF NOT EXISTS ix_pessoas_mae ON pessoas(mae_id);
+          CREATE INDEX IF NOT EXISTS ix_pessoas_conjuge ON pessoas(conjuge_id);`);
+  if (!c.prepare("SELECT 1 FROM meta WHERE chave = 'form_chave_privada'").get()) {
+    const par = gerarParChavesFormulario();
+    definirMeta(c, 'form_chave_publica', par.publica);
+    definirMeta(c, 'form_chave_privada', par.privada);
+    definirMeta(c, 'form_impressao', par.impressao);
+  }
+  definirMeta(c, 'versao_esquema', String(VERSAO_ESQUEMA));
+}
+
+function definirMeta(c, k, v) {
+  c.prepare('INSERT INTO meta (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(k, v);
+}
+
+/** Banco em memória a partir da imagem SQLite (ou vazio), com esquema e migrações aplicados. */
+function bancoEmMemoria(imagem = null) {
+  const c = new DatabaseSync(':memory:');
+  if (imagem) {
+    // Imagens de arquivos em modo WAL (versões anteriores) trazem os bytes 18–19 do cabeçalho = 2,
+    // que um banco em memória não aceita: passam a indicar o modo de diário tradicional (1).
+    const img = Buffer.from(imagem);
+    if (img.length > 20 && img[18] === 2 && img[19] === 2) {
+      img[18] = 1;
+      img[19] = 1;
+    }
+    try {
+      c.deserialize(new Uint8Array(img));
+    } catch {
+      c.close();
+      throw erro(422, 'O conteúdo não é um banco válido do Rol.');
+    }
+    const tabelas = new Set(c.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+    if (!['pessoas', 'movimentacoes', 'igreja'].every((t) => tabelas.has(t))) {
+      c.close();
+      throw erro(422, 'O conteúdo não é um banco válido do Rol.');
+    }
+  }
+  c.exec('PRAGMA foreign_keys = ON;');
+  c.exec(SCHEMA);
+  migrar(c);
+  return c;
+}
+
+/** Imagem SQLite de um arquivo .db sem proteção (versões anteriores / exportação aberta). */
+export function imagemDeArquivoDb(arquivo) {
+  const t = new DatabaseSync(arquivo, { readOnly: true });
+  try {
+    return Buffer.from(t.serialize());
+  } finally {
+    t.close();
+  }
+}
+
+// ---------------------------------------------------------------- informações públicas
+function resumoDe(c) {
+  const ig = c.prepare('SELECT nome, cidade, uf, presbiterio FROM igreja WHERE id = 1').get() || {};
+  const eventos = new Map();
+  for (const ev of c.prepare('SELECT * FROM movimentacoes').all()) {
+    if (!eventos.has(ev.pessoa_id)) eventos.set(ev.pessoa_id, []);
+    eventos.get(ev.pessoa_id).push(ev);
+  }
+  let comungantes = 0;
+  let naoComungantes = 0;
+  for (const p of c.prepare('SELECT * FROM pessoas').all()) {
+    const e = derivarEstado(p, eventos.get(p.id) || []);
+    if (e.noRol && e.rol === 'comungante') comungantes++;
+    else if (e.noRol) naoComungantes++;
+  }
+  const ultimoAcesso = c.prepare("SELECT valor FROM meta WHERE chave = 'ultimo_acesso'").get()?.valor ?? null;
+  return { nome: ig.nome, cidade: ig.cidade, uf: ig.uf, presbiterio: ig.presbiterio, comungantes, naoComungantes, ultimoAcesso };
+}
+
+function lerInfo(id) {
+  try {
+    return JSON.parse(fs.readFileSync(arquivoInfo(id), 'utf8'));
+  } catch {
+    return { nome: id };
+  }
+}
+
+const tamanhoDe = (arq) => (fs.existsSync(arq) ? fs.statSync(arq).size : 0);
+
+export function listarPerfis() {
+  let ultimo = null;
+  try {
+    ultimo = fs.readFileSync(ARQ_ULTIMO, 'utf8').trim();
+  } catch {
+    /* primeiro uso */
+  }
+  const ids = new Map();
+  for (const f of fs.readdirSync(DIR_PERFIS)) {
+    if (f.endsWith(EXT)) ids.set(f.slice(0, -EXT.length), 'protegido');
+    else if (f.endsWith('.db') && !ids.has(f.slice(0, -3))) ids.set(f.slice(0, -3), 'legado');
+  }
+  return [...ids.entries()]
+    .map(([id, tipo]) => {
+      if (tipo === 'protegido') {
+        return { id, ...lerInfo(id), protegido: true, tamanho: tamanhoDe(arquivoProtegido(id)), ativo: id === perfilAtivo, ultimoUsado: id === ultimo };
+      }
+      // Versão anterior, sem senha: lê o resumo direto do arquivo.
+      let info = { nome: id };
+      let ilegivel = false;
+      try {
+        const t = bancoEmMemoria(imagemDeArquivoDb(arquivoLegado(id)));
+        info = resumoDe(t);
+        t.close();
+      } catch {
+        ilegivel = true;
+      }
+      return { id, ...info, protegido: false, ilegivel, tamanho: tamanhoDe(arquivoLegado(id)), ativo: id === perfilAtivo, ultimoUsado: id === ultimo };
+    })
+    .sort((a, b) => (b.ultimoAcesso || '').localeCompare(a.ultimoAcesso || '') || (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
+}
+
+// ---------------------------------------------------------------- abrir / gravar
+/** Grava a igreja aberta, cifrada, de forma atômica (arquivo temporário + renomear). */
+export function persistir() {
+  if (!conexao) return;
+  const destino = arquivoProtegido(perfilAtivo);
+  const tmp = `${destino}.tmp`;
+  fs.writeFileSync(tmp, cifrar(Buffer.from(conexao.serialize()), chave, sal));
+  fs.renameSync(tmp, destino);
+  fs.writeFileSync(arquivoInfo(perfilAtivo), JSON.stringify(resumoDe(conexao), null, 2));
+}
+
+function assumir(id, c, k, s) {
+  fecharConexao();
+  conexao = c;
+  perfilAtivo = id;
+  chave = k;
+  sal = s;
+  definirMeta(conexao, 'ultimo_acesso', new Date().toISOString());
+  persistir();
+  fs.writeFileSync(ARQ_ULTIMO, id);
+  return id;
+}
+
+/** Abre uma igreja protegida com a senha. */
+export function abrirPerfil(id, senha) {
+  const arq = arquivoProtegido(id);
+  if (!fs.existsSync(arq)) throw erro(404, 'Igreja não encontrada.');
+  const { dados, chave: k, sal: s } = abrirComSenha(fs.readFileSync(arq), senha);
+  return assumir(id, bancoEmMemoria(dados), k, s);
+}
+
+/** Cria uma igreja (vazia ou a partir de uma imagem SQLite) com senha nova. Retorna { id, senha }. */
+export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = null) {
+  const c = bancoEmMemoria(imagem);
+  if (!imagem) {
+    c.prepare('UPDATE igreja SET nome = :nome, cidade = :cidade, uf = :uf, presbiterio = :presbiterio, sinodo = :sinodo WHERE id = 1').run({
+      nome,
+      cidade: dados.cidade || null,
+      uf: dados.uf || null,
+      presbiterio: dados.presbiterio || null,
+      sinodo: dados.sinodo || null,
+    });
+  }
+  const nomeFinal = c.prepare('SELECT nome FROM igreja WHERE id = 1').get()?.nome || nome || 'Igreja';
+  const senha = senhaExistente ? formatarSenha(senhaExistente) : gerarSenha();
+  definirMeta(c, 'senha', senha);
+  const s = novoSal();
+  const id = idLivre(nomeFinal);
+  assumir(id, c, derivarChave(senha, s), s);
+  return { id, senha, nome: nomeFinal };
+}
+
+/**
+ * Protege uma igreja de versão anterior (arquivo .db sem senha): gera a senha, cifra o banco
+ * e as cópias de backup antigas dessa igreja, e apaga as versões sem proteção.
+ */
+export function protegerLegado(id) {
+  const arq = arquivoLegado(id);
+  if (!fs.existsSync(arq)) throw erro(404, 'Igreja não encontrada.');
+  const c = bancoEmMemoria(imagemDeArquivoDb(arq));
+  const senha = gerarSenha();
+  definirMeta(c, 'senha', senha);
+  const s = novoSal();
+  const k = derivarChave(senha, s);
+  assumir(id, c, k, s);
+  // Cópias de backup antigas, sem proteção, passam a ser cifradas com a mesma senha.
+  for (const f of fs.readdirSync(DIR_BACKUPS)) {
+    if (!f.startsWith(`${id}__`) || !f.endsWith('.db')) continue;
+    const origem = path.join(DIR_BACKUPS, f);
+    try {
+      fs.writeFileSync(origem.replace(/\.db$/, EXT), cifrar(imagemDeArquivoDb(origem), k, s));
+    } catch {
+      /* cópia ilegível: removida abaixo do mesmo jeito para não deixar dados em claro */
+    }
+    for (const suf of ['', '-wal', '-shm']) fs.rmSync(origem + suf, { force: true });
+  }
+  for (const suf of ['', '-wal', '-shm']) fs.rmSync(arq + suf, { force: true });
+  return senha;
+}
+
+/** Substitui o conteúdo da igreja aberta por outra imagem, mantendo a senha atual. */
+export function substituirConteudo(imagem) {
+  if (!conexao) throw erro(409, 'Nenhuma igreja selecionada.', { codigo: 'SEM_PERFIL' });
+  const senha = senhaAtual();
+  const nova = bancoEmMemoria(imagem);
+  definirMeta(nova, 'senha', senha);
+  conexao.close();
+  conexao = nova;
+  persistir();
+}
+
+export function senhaAtual() {
+  return db().prepare("SELECT valor FROM meta WHERE chave = 'senha'").get()?.valor ?? null;
+}
+
+export function conferirSenha(senha) {
+  const atual = senhaAtual();
+  if (!atual || !senhasIguais(senha, atual)) throw erro(401, 'Senha incorreta.', { codigo: 'SENHA_INCORRETA' });
+}
+
+/** Cópia cifrada do estado atual (mesma senha). */
+export function imagemCifrada() {
+  return cifrar(Buffer.from(db().serialize()), chave, sal);
+}
+
+/** Imagem SQLite em claro do estado atual — só para exportação autorizada com senha. */
+export function imagemAberta() {
+  return Buffer.from(db().serialize());
+}
+
+export { ehArquivoProtegido };
+
+export function fecharConexao() {
+  if (conexao) {
+    try {
+      persistir();
+    } finally {
+      conexao.close();
+      conexao = null;
+      chave = null;
+      sal = null;
+    }
+  }
+}
+
+/** Fecha a igreja ativa (gravando) e volta à tela inicial. A chave sai da memória. */
+export function desativarPerfil() {
+  fecharConexao();
+  perfilAtivo = null;
+}
+
+export function db() {
+  if (!conexao) throw erro(409, 'Nenhuma igreja selecionada.', { codigo: 'SEM_PERFIL' });
+  return conexao;
+}
+
+export function perfil() {
+  return perfilAtivo;
+}
+
+/** Remove a igreja da lista; os arquivos (cifrados) vão para dados/backups. */
+export function removerPerfil(id) {
+  if (perfilAtivo === id) desativarPerfil();
+  const destino = path.join(DIR_BACKUPS, `${id}__removido__${carimbo()}`);
+  let movido = null;
+  for (const [arq, ext] of [[arquivoProtegido(id), EXT], [arquivoLegado(id), '.db']]) {
+    if (fs.existsSync(arq)) {
+      fs.renameSync(arq, destino + ext);
+      movido = path.basename(destino + ext);
+    }
+  }
+  fs.rmSync(arquivoInfo(id), { force: true });
+  if (!movido) throw erro(404, 'Igreja não encontrada.');
+  return movido;
+}
+
+/** Converte undefined→null, booleanos→0/1 e strings vazias→null para o SQLite. */
+export function limpar(obj) {
+  const r = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === '') r[k] = null;
+    else if (typeof v === 'boolean') r[k] = v ? 1 : 0;
+    else r[k] = v;
+  }
+  return r;
+}
+
+export function transacao(fn) {
+  const c = db();
+  c.exec('BEGIN');
+  try {
+    const r = fn(c);
+    c.exec('COMMIT');
+    return r;
+  } catch (e) {
+    c.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+export function erro(status, mensagem, extra = {}) {
+  const e = new Error(mensagem);
+  e.status = status;
+  Object.assign(e, extra);
+  return e;
+}

@@ -1,0 +1,260 @@
+// Cria um perfil de demonstração com dados fictícios coerentes com as regras.
+// Uso: npm run seed   (não toca nos perfis existentes)
+
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { iniciar, criarPerfil, db, fecharConexao, DIR_DADOS } from './db.js';
+import { hojeISO, somarMeses, somarAnos, somarDias } from './regras/datas.js';
+
+const HOJE = hojeISO();
+const ANO = Number(HOJE.slice(0, 4));
+const MES = HOJE.slice(5, 7);
+iniciar();
+const { id, senha } = criarPerfil('IP Demonstração (dados fictícios)');
+const c = db();
+
+c.prepare(`UPDATE igreja SET cidade='Campinas', uf='SP', presbiterio='Presbitério Exemplo', sinodo='Sínodo Exemplo',
+           endereco='Rua das Palmeiras, 100 — Centro' WHERE id = 1`).run();
+
+const insP = c.prepare(`INSERT INTO pessoas (nome, nascimento, genero, estado_civil, data_casamento, telefone, email, bairro, cidade, uf,
+  batismo_data, batismo_tipo, pai_nome, mae_nome, congregacao, civilmente_capaz)
+  VALUES (:nome, :nascimento, :genero, :estado_civil, :data_casamento, :telefone, :email, :bairro, 'Campinas', 'SP',
+  :batismo_data, :batismo_tipo, :pai_nome, :mae_nome, :congregacao, :civilmente_capaz)`);
+const insE = c.prepare(`INSERT INTO movimentacoes (pessoa_id, tipo, data, igreja_relacionada, data_documento, data_fim, ata_referencia, observacao)
+  VALUES (:pessoa_id, :tipo, :data, :igreja_relacionada, :data_documento, :data_fim, :ata_referencia, :observacao)`);
+
+let ata = 180;
+function pessoa(p, eventos = []) {
+  const r = insP.run({
+    nascimento: null, genero: null, estado_civil: null, data_casamento: null, telefone: null, email: null, bairro: 'Centro',
+    batismo_data: null, batismo_tipo: null, pai_nome: null, mae_nome: null, congregacao: null, civilmente_capaz: 1, ...p,
+  });
+  const pid = Number(r.lastInsertRowid);
+  for (const [tipo, data, extra = {}] of eventos) {
+    insE.run({ pessoa_id: pid, tipo, data, igreja_relacionada: null, data_documento: null, data_fim: null,
+      ata_referencia: `Ata nº ${ata++} do Conselho`, observacao: null, ...extra });
+  }
+  return pid;
+}
+function casar(a, b, data) {
+  c.prepare('UPDATE pessoas SET conjuge_id = ?, data_casamento = ?, estado_civil = ? WHERE id = ?').run(b, data, 'casado', a);
+  c.prepare('UPDATE pessoas SET conjuge_id = ?, data_casamento = ?, estado_civil = ? WHERE id = ?').run(a, data, 'casado', b);
+}
+const tel = (n) => `(19) 9${String(8100 + n).padStart(4, '0')}-${String(1000 + n * 37).slice(-4)}`;
+const aniv = (anoNasc, dia) => `${anoNasc}-${MES}-${String(dia).padStart(2, '0')}`; // aniversariantes do mês
+
+c.exec('BEGIN');
+
+// --- Família Albuquerque (presbítero, esposa, filhos) ---
+const jose = pessoa({ nome: 'José Carlos de Albuquerque', nascimento: aniv(1968, 9), genero: 'M', telefone: tel(1), email: 'jose.albuquerque@exemplo.com', batismo_tipo: 'adulto', batismo_data: '1989-04-16' },
+  [['profissao_fe_batismo', '1989-04-16']]);
+const marta = pessoa({ nome: 'Marta Ribeiro de Albuquerque', nascimento: '1971-03-22', genero: 'F', telefone: tel(2), batismo_tipo: 'infancia' },
+  [['carta_recebida', '1995-08-06', { igreja_relacionada: 'IP de Jundiaí', data_documento: '1995-07-10' }]]);
+casar(jose, marta, `1994-${MES}-${String(Math.min(28, Number(HOJE.slice(8, 10)) + 2)).padStart(2, '0')}`);
+pessoa({ nome: 'Lucas Ribeiro de Albuquerque', nascimento: '2009-07-02', genero: 'M', batismo_tipo: 'infancia', batismo_data: '2009-10-11', pai_nome: 'José Carlos de Albuquerque', mae_nome: 'Marta Ribeiro de Albuquerque' },
+  [['batismo_infancia', '2009-10-11'], ['profissao_fe', '2024-11-17']]);
+pessoa({ nome: 'Clara Ribeiro de Albuquerque', nascimento: aniv(2014, 21), genero: 'F', batismo_tipo: 'infancia', batismo_data: '2014-12-14', pai_nome: 'José Carlos de Albuquerque', mae_nome: 'Marta Ribeiro de Albuquerque' },
+  [['batismo_infancia', '2014-12-14']]);
+// não comungante que já completou 18 anos (alerta CI art. 24 c)
+pessoa({ nome: 'Pedro Henrique Albuquerque', nascimento: '2007-02-03', genero: 'M', batismo_tipo: 'infancia', batismo_data: '2007-05-20', pai_nome: 'José Carlos de Albuquerque', mae_nome: 'Marta Ribeiro de Albuquerque' },
+  [['batismo_infancia', '2007-05-20']]);
+
+// --- Família Nogueira ---
+const samuel = pessoa({ nome: 'Samuel Nogueira Prado', nascimento: '1975-11-30', genero: 'M', telefone: tel(3), batismo_tipo: 'infancia' },
+  [['profissao_fe', '1991-12-08']]);
+const ruth = pessoa({ nome: 'Ruth Helena Nogueira Prado', nascimento: aniv(1978, 3), genero: 'F', telefone: tel(4), batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '1999-06-13']]);
+casar(samuel, ruth, '2001-05-19');
+pessoa({ nome: 'Davi Nogueira Prado', nascimento: '2016-09-09', genero: 'M', batismo_tipo: 'infancia', pai_nome: 'Samuel Nogueira Prado', mae_nome: 'Ruth Helena Nogueira Prado' },
+  [['batismo_infancia', '2016-12-04']]);
+
+// --- Família Tavares (bodas de prata) ---
+const andre = pessoa({ nome: 'André Luís Tavares', nascimento: '1966-01-14', genero: 'M', telefone: tel(5), batismo_tipo: 'adulto' },
+  [['jurisdicao_pedido', '2003-03-09', { igreja_relacionada: 'Igreja Batista Central' }]]);
+const debora = pessoa({ nome: 'Débora Cristina Tavares', nascimento: '1969-08-25', genero: 'F', telefone: tel(6), batismo_tipo: 'adulto' },
+  [['jurisdicao_pedido', '2003-03-09', { igreja_relacionada: 'Igreja Batista Central' }]]);
+casar(andre, debora, `${ANO - 25}-${MES}-${String(Math.min(28, Number(HOJE.slice(8, 10)) + 4)).padStart(2, '0')}`);
+
+// --- Oficiais e outros membros ---
+const elias = pessoa({ nome: 'Elias Moreira Campos', nascimento: '1955-04-02', genero: 'M', telefone: tel(7), batismo_tipo: 'infancia' },
+  [['profissao_fe', '1970-10-11']]);
+const tiago = pessoa({ nome: 'Tiago Fernandes Lima', nascimento: '1984-06-18', genero: 'M', telefone: tel(8), batismo_tipo: 'adulto' },
+  [['carta_recebida', '2012-02-12', { igreja_relacionada: 'IP do Cambuí', data_documento: '2012-01-20' }]]);
+const natanael = pessoa({ nome: 'Natanael Souza Rocha', nascimento: aniv(1979, 27), genero: 'M', telefone: tel(9), batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '2008-09-14']]);
+const filipe = pessoa({ nome: 'Filipe Augusto Mendes', nascimento: '1990-12-01', genero: 'M', telefone: tel(10), batismo_tipo: 'infancia' },
+  [['profissao_fe', '2006-04-16']]);
+const gabriel = pessoa({ nome: 'Gabriel Costa Pires', nascimento: '1992-03-15', genero: 'M', telefone: tel(11), batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '2015-08-02']]);
+const mateus = pessoa({ nome: 'Mateus Vieira Antunes', nascimento: '1987-07-21', genero: 'M', telefone: tel(12), batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '2010-05-30']]);
+const ezequiel = pessoa({ nome: 'Ezequiel Barros Teixeira', nascimento: '1950-02-10', genero: 'M', telefone: tel(13), batismo_tipo: 'infancia' },
+  [['profissao_fe', '1966-12-18']]);
+// recém-chegado (carência de 1 ano para oficialato)
+pessoa({ nome: 'Rafael Duarte Siqueira', nascimento: '1995-10-05', genero: 'M', telefone: tel(14), batismo_tipo: 'adulto' },
+  [['carta_recebida', somarMeses(HOJE, -4), { igreja_relacionada: 'IP Betel de Sorocaba', data_documento: somarMeses(HOJE, -5) }]]);
+
+pessoa({ nome: 'Ana Beatriz Fontes', nascimento: aniv(1998, 14), genero: 'F', telefone: tel(15), batismo_tipo: 'infancia' }, [['profissao_fe', '2013-11-24']]);
+pessoa({ nome: 'Lídia Maria Carvalho', nascimento: '1948-05-30', genero: 'F', telefone: tel(16), estado_civil: 'viuvo', batismo_tipo: 'adulto' }, [['profissao_fe_batismo', '1972-03-26']]);
+pessoa({ nome: 'Priscila Andrade Souto', nascimento: '2001-01-28', genero: 'F', telefone: tel(17), batismo_tipo: 'adulto' }, [['profissao_fe_batismo', '2020-12-20']]);
+pessoa({ nome: 'Joana Darc Pereira', nascimento: '1962-09-12', genero: 'F', telefone: tel(18), batismo_tipo: 'adulto' }, [['profissao_fe_batismo', '1990-07-08']]);
+pessoa({ nome: 'Raquel Simões Leme', nascimento: '1985-02-17', genero: 'F', telefone: tel(19), batismo_tipo: 'infancia', civilmente_capaz: 0 }, [['profissao_fe', '2000-06-11']]);
+pessoa({ nome: 'Isabela Rocha Monteiro', nascimento: aniv(2011, 5), genero: 'F', batismo_tipo: 'infancia' }, [['batismo_infancia', '2011-11-06'], ['profissao_fe', somarMeses(HOJE, -2)]]);
+
+// --- Congregação ---
+pessoa({ nome: 'Moisés Antônio Ferraz', nascimento: '1973-04-04', genero: 'M', telefone: tel(20), congregacao: 'Congregação Jardim Aurora', batismo_tipo: 'adulto' }, [['profissao_fe_batismo', '2018-09-23']]);
+pessoa({ nome: 'Eunice Ferraz', nascimento: '1976-06-06', genero: 'F', telefone: tel(21), congregacao: 'Congregação Jardim Aurora', batismo_tipo: 'adulto' }, [['profissao_fe_batismo', '2018-09-23']]);
+
+// --- Situações especiais ---
+pessoa({ nome: 'Marcos Paulo Antunes', nascimento: '1980-08-08', genero: 'M', batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '2005-03-27'], ['rol_separado', somarAnos(HOJE, -3), { observacao: 'Paradeiro ignorado desde 2022.' }]]);
+pessoa({ nome: 'Simone Lacerda', nascimento: '1983-01-19', genero: 'F', batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '2009-04-12'], ['processo_instaurado', somarMeses(HOJE, -2)], ['afastamento', somarMeses(HOJE, -1), { data_fim: somarMeses(HOJE, 5) }]]);
+pessoa({ nome: 'Otávio Reis Brandão', nascimento: '1970-10-10', genero: 'M', batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '1998-05-17'], ['carta_expedida', somarMeses(HOJE, -1), { igreja_relacionada: 'IP de Ribeirão Preto' }]]);
+pessoa({ nome: 'Helena Prado Vasconcelos', nascimento: '1958-12-25', genero: 'F', batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '1985-02-10'], ['transferencia_efetivada', `${ANO}-03-02`, { igreja_relacionada: 'IP de Curitiba' }]]);
+pessoa({ nome: 'Benedito Lopes', nascimento: '1935-06-01', genero: 'M', batismo_tipo: 'adulto' },
+  [['profissao_fe_batismo', '1960-08-14'], ['falecimento', `${ANO}-07-19`]]);
+
+// --- Ofícios e mandatos ---
+const insO = c.prepare('INSERT INTO oficios (pessoa_id, nome_livre, oficio, data_ordenacao) VALUES (?, ?, ?, ?)');
+const insM = c.prepare(`INSERT INTO mandatos (oficio_id, funcao, data_eleicao, data_posse, inicio, fim_previsto, encerrado_em, motivo_encerramento, ata_referencia)
+                        VALUES (:o, :f, :el, :po, :i, :fim, :enc, :mot, :ata)`);
+function oficio(pessoaId, nomeLivre, of, ord, mandatos) {
+  const oid = Number(insO.run(pessoaId, nomeLivre, of, ord).lastInsertRowid);
+  for (const [f, inicio, anos, enc = null, mot = null] of mandatos) {
+    insM.run({ o: oid, f, el: somarDias(inicio, -30), po: inicio, i: inicio, fim: anos ? somarAnos(inicio, anos) : null, enc, mot, ata: `Ata nº ${ata++}` });
+  }
+  return oid;
+}
+const rev = pessoa({ nome: 'Rev. Daniel Augusto Moura', nascimento: '1976-02-29', genero: 'M', telefone: tel(30), batismo_tipo: 'infancia' }, [['carta_recebida', '2021-02-14', { igreja_relacionada: 'Presbitério Exemplo (ministro)', data_documento: '2021-01-30' }]]);
+const ofRev = oficio(rev, null, 'ministro', '2004-12-12', [['pastor_efetivo', '2021-02-14', 5, '2026-02-14', 'Reeleição'], ['pastor_efetivo', '2026-02-14', 5]]);
+const ofAux = oficio(null, 'Rev. Paulo César Arantes', 'ministro', '2018-11-25', [['pastor_auxiliar', somarMeses(HOJE, -7), 1]]);
+
+oficio(jose, null, 'presbitero', '2006-06-11', [['presbitero', '2006-06-11', 5, '2011-06-11', 'Reeleição'], ['presbitero', '2011-06-11', 5, '2016-06-11', 'Reeleição'], ['presbitero', '2016-06-11', 5, '2021-06-11', 'Reeleição'], ['presbitero', '2021-06-11', 5, '2026-06-11', 'Reeleição'], ['presbitero', '2026-06-11', 5]]);
+oficio(samuel, null, 'presbitero', '2015-03-08', [['presbitero', '2015-03-08', 5, '2020-03-08', 'Reeleição'], ['presbitero', '2020-03-08', 5, '2025-03-08', 'Reeleição'], ['presbitero', '2025-03-08', 5]]);
+oficio(elias, null, 'presbitero', '1990-09-16', [['presbitero', '1990-09-16', 5, '1995-09-16', 'Reeleição'], ['presbitero', '1995-09-16', 5, '2000-09-16', 'Reeleição'], ['presbitero', '2000-09-16', 5, '2005-09-16', 'Reeleição'], ['presbitero', '2005-09-16', 5, '2010-09-16', 'Reeleição'], ['presbitero', '2010-09-16', 5, '2015-09-16', 'Reeleição'], ['presbitero', '2015-09-16', 5, '2020-09-16', 'Reeleição'], ['presbitero', somarAnos(somarMeses(HOJE, 2), -5), 5]]);
+oficio(tiago, null, 'presbitero', '2019-08-04', [['presbitero', '2019-08-04', 5, '2024-08-04', 'Término do mandato — não reeleito']]);
+oficio(ezequiel, null, 'presbitero', '1985-04-14', [['presbitero', '1985-04-14', 5, '2015-04-14', 'Término do mandato']]);
+c.prepare("UPDATE oficios SET emerito_em = '2016-03-20' WHERE pessoa_id = ?").run(ezequiel);
+
+oficio(andre, null, 'diacono', '2008-10-12', [['diacono', '2023-10-08', 5]]);
+oficio(natanael, null, 'diacono', '2012-05-13', [['diacono', '2022-05-15', 5]]);
+oficio(filipe, null, 'diacono', '2020-11-29', [['diacono', '2020-11-29', 5, '2025-11-29', 'Reeleição'], ['diacono', '2025-11-29', 5]]);
+oficio(gabriel, null, 'diacono', '2024-02-25', [['diacono', '2024-02-25', 5]]);
+oficio(mateus, null, 'diacono', '2021-09-12', [['diacono', '2021-09-12', 5]]);
+
+c.prepare("UPDATE oficios SET presbiterio = 'Presbitério Exemplo', igreja_ordenacao = 'Presbitério de Jundiaí' WHERE id = ?").run(ofRev);
+c.prepare("UPDATE oficios SET presbiterio = 'Presbitério Exemplo', telefone = '(19) 99876-5432', email = 'rev.paulo@exemplo.com' WHERE id = ?").run(ofAux);
+
+// --- Área pastoral: atos dos últimos meses ---
+const insA = c.prepare(`INSERT INTO atos_pastorais (oficio_id, tipo, subtipo, combinado, data, descricao, local, pessoa_id, pessoas, quantidade, texto_biblico)
+                        VALUES (:o, :tipo, :subtipo, :combinado, :data, :descricao, :local, :pessoa_id, :pessoas, :quantidade, :texto_biblico)`);
+const ato = (tipo, diasAtras, extra = {}) =>
+  insA.run({ o: ofRev, tipo, subtipo: null, combinado: 0, data: somarDias(HOJE, -diasAtras), descricao: null, local: null, pessoa_id: null, pessoas: null, quantidade: null, texto_biblico: null, ...extra });
+const textos = ['Romanos 8.28-39', 'Salmo 23', 'João 15.1-17', 'Efésios 2.1-10', 'Mateus 5.1-12', 'Hebreus 11.1-6', 'Filipenses 4.4-9', '1 Pedro 2.1-10', 'Isaías 40.27-31', 'Lucas 15.11-32'];
+for (let s = 0; s < 26; s++) {
+  // Culto dominical: pregação e direção do culto num só registro
+  ato('culto', 3 + s * 7, { combinado: 1, texto_biblico: textos[s % textos.length], local: 'Culto dominical — templo', quantidade: 70 + ((s * 13) % 30) });
+  if (s % 5 === 2) ato('pregacao', 6 + s * 7, { texto_biblico: 'Salmo 121', local: 'Congregação Jardim Aurora' });
+  if (s % 2 === 0) ato('estudo_biblico', 7 + s * 7, { texto_biblico: 'Confissão de Fé de Westminster, cap. ' + (s / 2 + 1), quantidade: 20 + (s % 7) });
+  if (s % 4 === 0) ato('santa_ceia', 3 + s * 7, { local: 'Templo', quantidade: 58 + (s % 9) });
+  if (s % 3 === 0) ato('reuniao_concilio', 10 + s * 7, { subtipo: 'conselho', local: 'Sala do Conselho' });
+  if (s % 6 === 1) ato('capelania', 4 + s * 7, { subtipo: 'hospitalar', local: 'Hospital Municipal', quantidade: 6 + (s % 4) });
+  if (s % 6 === 4) ato('capelania', 5 + s * 7, { subtipo: 'escolar', local: 'Colégio Presbiteriano', quantidade: 120 });
+}
+ato('visita', 2, { pessoa_id: elias, pessoas: 'Presb. Elias e família', local: 'Residência' });
+ato('visita_enfermo', 9, { pessoas: 'Ir. Lídia Maria Carvalho', local: 'Hospital Municipal' });
+ato('visita_enfermo', 40, { pessoas: 'Ir. Benedito Lopes', local: 'Residência' });
+ato('funeral', 140, { pessoas: 'Benedito Lopes', local: 'Cemitério da Saudade' });
+ato('aconselhamento', 5, { pessoas: 'Casal (reservado)' });
+ato('aconselhamento', 33, { pessoa_id: gabriel });
+ato('visita_afastado', 21, { pessoas: 'Marcos Paulo Antunes — tentativa de contato', local: 'Endereço antigo' });
+ato('catecumenos', 12, { quantidade: 4 });
+ato('catecumenos', 19, { quantidade: 4 });
+ato('profissao_fe', 60, { pessoas: 'Isabela Rocha Monteiro', quantidade: 1 });
+ato('batismo_infantil', 95, { pessoas: 'Davi (filho de Samuel e Ruth)', quantidade: 1 });
+ato('casamento', 75, { pessoas: 'Priscila Andrade Souto e Thiago Lemos', local: 'Templo' });
+ato('mocidade', 15, { quantidade: 22, local: 'Salão social' });
+ato('assembleia', 150, { quantidade: 41, descricao: 'AGO — relatório e contas' });
+ato('reuniao_concilio', 120, { subtipo: 'presbiterio', local: 'IP Central de Campinas' });
+ato('reuniao_concilio', 200, { subtipo: 'sinodo', local: 'IP de Jundiaí' });
+ato('capelania', 30, { subtipo: 'policial', local: '8º Batalhão da PM', quantidade: 35, descricao: 'Culto de ação de graças' });
+ato('ordenacao_oficiais', 7, { pessoa_id: filipe, pessoas: 'Diác. Filipe Augusto Mendes (reeleição)' });
+
+const insL = c.prepare('INSERT INTO licencas_pastorais (oficio_id, tipo, inicio, fim, autorizacao) VALUES (?, ?, ?, ?, ?)');
+insL.run(ofRev, 'ferias', `${ANO}-01-06`, `${ANO}-01-25`, 'Comunicado ao Conselho — ata nº 210');
+insL.run(ofRev, 'ausencia', `${ANO}-05-12`, `${ANO}-05-16`, 'Comunicado ao Vice-Presidente');
+
+// --- Cargos ---
+const insC = c.prepare('INSERT INTO cargos (orgao, cargo, pessoa_id, nome_livre, inicio, fim) VALUES (?, ?, ?, ?, ?, ?)');
+const ini = `${ANO}-01-15`;
+const fim = `${ANO + 1}-01-14`;
+insC.run('conselho', 'Presidente', rev, null, ini, fim);
+insC.run('conselho', 'Vice-Presidente', jose, null, ini, fim);
+insC.run('conselho', 'Secretário', samuel, null, ini, fim);
+insC.run('conselho', 'Tesoureiro', tiago, null, ini, fim);
+insC.run('junta_diaconal', 'Presidente', andre, null, ini, fim);
+insC.run('junta_diaconal', 'Vice-Presidente', natanael, null, ini, fim);
+insC.run('junta_diaconal', 'Secretário', filipe, null, ini, fim);
+insC.run('junta_diaconal', 'Tesoureiro', mateus, null, ini, fim);
+insC.run('junta_diaconal', 'Conselheiro', elias, null, ini, fim);
+insC.run('administracao_civil', 'Presidente', rev, null, ini, fim);
+insC.run('administracao_civil', 'Vice-Presidente', jose, null, ini, fim);
+insC.run('administracao_civil', 'Tesoureiro', tiago, null, ini, fim);
+
+// --- Família por vínculo: liga a filiação digitada às fichas existentes ---
+c.exec(`UPDATE pessoas SET pai_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.pai_nome AND q.id != pessoas.id) WHERE pai_nome IS NOT NULL;
+        UPDATE pessoas SET mae_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.mae_nome AND q.id != pessoas.id) WHERE mae_nome IS NOT NULL;`);
+
+// --- Cadastros em aberto: citados por um familiar, ainda só com o nome ---
+const aberto = (nome, extra = {}) =>
+  Number(c.prepare(`INSERT INTO pessoas (nome, genero, nascimento, cadastro_aberto, citado_por, origem, estado_civil, data_casamento)
+                    VALUES (:nome, :genero, :nascimento, 1, :citado_por, 'citado', :estado_civil, :data_casamento)`)
+    .run({ nome, genero: null, nascimento: null, estado_civil: null, data_casamento: null, citado_por: null, ...extra }).lastInsertRowid);
+const priscila = c.prepare("SELECT id FROM pessoas WHERE nome = 'Priscila Andrade Souto'").get().id;
+const bruno = aberto('Bruno Henrique Souto', { genero: 'M', citado_por: priscila, estado_civil: 'casado', data_casamento: '2023-04-15' });
+casar(priscila, bruno, '2023-04-15');
+const bebe = aberto('Sofia Andrade Souto', { genero: 'F', nascimento: '2025-02-10', citado_por: priscila });
+c.prepare('UPDATE pessoas SET mae_id = ?, mae_nome = ?, pai_id = ?, pai_nome = ? WHERE id = ?').run(priscila, 'Priscila Andrade Souto', bruno, 'Bruno Henrique Souto', bebe);
+
+// --- Um cadastro recebido pelo formulário, aguardando conferência (cifrado como o formulário faz) ---
+{
+  const meta = (k) => c.prepare('SELECT valor FROM meta WHERE chave = ?').get(k).valor;
+  const payload = {
+    versao: 1, envio: crypto.randomBytes(16).toString('hex'), enviado_em: new Date().toISOString(), alvo_id: null,
+    titular: { nome: 'Gabriela Martins Rocha', nascimento: '1994-09-03', genero: 'F', estado_civil: 'casado', data_casamento: '2019-11-23',
+      telefone: '(19) 98877-6655', email: 'gabriela.rocha@exemplo.com', logradouro: 'Rua dos Ipês', numero: '45', bairro: 'Jardim Botânico',
+      cidade: 'Campinas', uf: 'SP', batismo_tipo: 'adulto', batismo_data: '2012-06-10', batismo_igreja: 'IP de Valinhos' },
+    situacao_declarada: 'deseja', igreja_anterior: 'Igreja Presbiteriana de Valinhos',
+    familia: {
+      conjuge: { modo: 'completo', dados: { nome: 'Natanael Souza Rocha', telefone: tel(9), membro: true } },
+      filhos: [{ modo: 'aberto', dados: { nome: 'Miguel Martins Rocha', nascimento: '2021-03-14', genero: 'M' } }],
+    },
+    consentimento: { aceito: true, em: new Date().toISOString() },
+  };
+  const aes = crypto.randomBytes(32);
+  const iv = crypto.randomBytes(12);
+  const ci = crypto.createCipheriv('aes-256-gcm', aes, iv);
+  const ct = Buffer.concat([ci.update(JSON.stringify(payload)), ci.final(), ci.getAuthTag()]);
+  const pub = crypto.createPublicKey({ key: Buffer.from(meta('form_chave_publica'), 'base64'), format: 'der', type: 'spki' });
+  const chaveCifrada = crypto.publicEncrypt({ key: pub, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, aes);
+  // Importado pelo mesmo caminho do aplicativo, depois que a igreja estiver gravada.
+  globalThis.__cadastroDemo = Buffer.from(JSON.stringify({ formato: 'secretaria-ipb-cadastro', versao: 1, igreja: meta('form_impressao'), envio: payload.envio,
+    chave: chaveCifrada.toString('base64'), iv: iv.toString('base64'), dados: ct.toString('base64') }));
+}
+
+c.exec('COMMIT');
+{
+  const { atender } = await import('./app.js');
+  const r = await atender({ metodo: 'POST', url: '/cadastros/importar', binario: globalThis.__cadastroDemo });
+  if (r.status >= 400) console.warn('Cadastro de demonstração não importado:', r.corpo);
+}
+fecharConexao(); // grava, cifrado
+const arqSenha = path.join(DIR_DADOS, 'SENHA-DEMONSTRACAO.txt');
+fs.writeFileSync(arqSenha, `Igreja de demonstração (dados fictícios): ${id}\nSenha: ${senha}\n`);
+console.log(`\n  ✦ Igreja de demonstração criada: ${id}`);
+console.log(`    Senha: ${senha}`);
+console.log(`    (anotada também em ${arqSenha})\n`);

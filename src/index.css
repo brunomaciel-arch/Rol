@@ -1,0 +1,113 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource/cormorant-garamond/500.css';
+@import '@fontsource/cormorant-garamond/600.css';
+@import '@fontsource/cormorant-garamond/600-italic.css';
+/* Procura classes só em src/ — nunca em dist/ (a saída compilada), o que geraria um ciclo de recompilação. */
+@import 'tailwindcss' source('../src');
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Cormorant Garamond', 'Georgia', serif;
+  --font-display--font-feature-settings: 'lnum' 1, 'pnum' 1;
+
+  --color-carvao-950: #0d0d0e;
+  --color-carvao-900: #121212;
+  --color-carvao-850: #161618;
+  --color-carvao-800: #18181b;
+  --color-carvao-750: #1e1e22;
+  --color-carvao-700: #26262b;
+  --color-chumbo-600: #34343a;
+  --color-chumbo-500: #4a4a52;
+  --color-chumbo-400: #71717a;
+  --color-chumbo-300: #a1a1aa;
+  --color-chumbo-200: #d4d4d8;
+  --color-ouro-300: #e3c98f;
+  --color-ouro-400: #d4af37;
+  --color-ouro-500: #c5a059;
+  --color-ouro-600: #a8853f;
+  --color-ouro-900: #2a2316;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-carvao-900 text-chumbo-200 antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection {
+    @apply bg-ouro-500/30 text-white;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-chumbo-600) transparent;
+  }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.7) sepia(1) hue-rotate(5deg);
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ouro-500);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .titulo {
+    @apply font-display font-semibold tracking-tight text-white;
+    font-feature-settings: 'lnum' 1;
+  }
+  .rotulo-secao {
+    @apply text-[11px] font-medium tracking-[0.14em] text-chumbo-400 uppercase;
+  }
+  .linha-ouro {
+    background: linear-gradient(90deg, transparent, var(--color-ouro-500), transparent);
+    height: 1px;
+  }
+}
+
+/* Impressão de listas de assembleia */
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .nao-imprimir {
+    display: none !important;
+  }
+  .so-impressao {
+    display: block !important;
+  }
+  *,
+  *::before {
+    color: #111 !important;
+    background: transparent !important;
+    border-color: #c8c8c8 !important;
+    box-shadow: none !important;
+  }
+  aside {
+    display: none !important;
+  }
+  table {
+    font-size: 11pt;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  main {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}
+.so-impressao {
+  display: none;
+}
