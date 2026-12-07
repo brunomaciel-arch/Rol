@@ -7,8 +7,6 @@
 ## Usar
 
 - **Download:** na página *Releases* do repositório no GitHub, baixe `Rol-<versão>-instalador.exe` (instala com atalhos na área de trabalho e no menu Iniciar) ou `Rol-<versão>-portatil.exe` (um único arquivo, roda sem instalar).
-- **Gerar você mesmo (Windows):** na pasta do projeto, `npm install` e depois `npm run dist:win`; os dois `.exe` saem em `release/`.
-- **Gerar pelo GitHub:** cada tag `v*` enviada ao GitHub dispara o build e publica os `.exe` numa Release — veja [GUIA-GITHUB.md](GUIA-GITHUB.md).
 
 O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o programa não tem assinatura digital paga: clique em **Mais informações → Executar assim mesmo**.
 
