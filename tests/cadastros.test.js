@@ -20,7 +20,10 @@ const chamar = async (metodo, url, corpo, binario) => {
 
 /** Faz exatamente o que o formulário faz no navegador (WebCrypto). */
 async function cifrarComoFormulario(html, payload) {
-  const cfg = JSON.parse(/const CFG = (\{.*?\});\n/s.exec(html)[1]);
+  // Sem depender de quebra de linha (LF no Linux, CRLF no Windows).
+  const achado = /const CFG = (\{[\s\S]*?\});/.exec(html);
+  assert.ok(achado, 'configuração não encontrada no formulário gerado');
+  const cfg = JSON.parse(achado[1]);
   const { subtle } = globalThis.crypto;
   const pub = await subtle.importKey('spki', Buffer.from(cfg.chave, 'base64'), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
   const aes = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
