@@ -317,8 +317,19 @@ c.exec('COMMIT');
     await novaAta(somarDias(HOJE, -75), null, true);
     await novaAta(somarDias(HOJE, -40), 214, true);
     await novaAta(somarDias(HOJE, -5), 215, false);
+
+    // Plano de visitação: famílias distribuídas entre pastor e presbíteros, plano gerado e algumas visitas feitas.
+    const plano = await pedir('GET', '/visitacao');
+    await pedir('POST', '/visitacao/distribuir', { visitantes: plano.visitantes.filter((v) => v.tipo !== 'diacono').map((v) => v.id) });
+    await pedir('POST', '/visitacao/gerar', { de: somarDias(HOJE, -8), ate: somarDias(HOJE, 45), porSemana: 2 });
+    const agendadas = (await pedir('GET', '/visitacao/visitas?status=planejada')).filter((v) => v.data_prevista < HOJE).slice(0, 4);
+    for (const v of agendadas) await pedir('POST', `/visitacao/visitas/${v.id}/realizar`, { data: v.data_prevista });
+
+    // Dados cadastrais da igreja e parte do relatório ao Presbitério (fictícios).
+    await pedir('PUT', '/sistema/igreja', { bairro: 'Centro', cep: '13010-000', telefone: '(19) 3200-0000', email: 'secretaria@ipdemo.example', data_organizacao: '1952-03-16' });
+    await pedir('PUT', `/relatorio-anual/${ANO}`, { valores: { pontos_pregacao: 1, saldo_anterior: 18250.4, rec_dizimos: 412300, rec_especificas: 38900, desp_causas_locais: 196400, desp_sustento: 118000, desp_missoes: 24000, desp_evangelismo: 9800, desp_patrimonio: 31000, desp_verba_presbiterial: 8200, desp_dizimo_sc: 41230, saldo_seguinte: 40820.4, dizimo_dizimos: 'sim', tem_planejamento: 'sim' } });
   } catch (e) {
-    console.warn('Dados de demonstração (funções, documentos, atas) incompletos:', e.message);
+    console.warn('Dados de demonstração (funções, documentos, atas, visitação) incompletos:', e.message);
   }
 }
 fecharConexao(); // grava, cifrado

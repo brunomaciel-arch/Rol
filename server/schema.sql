@@ -336,3 +336,43 @@ CREATE TABLE IF NOT EXISTS grupo_participacoes (
 );
 CREATE INDEX IF NOT EXISTS ix_participacoes_pessoa ON grupo_participacoes(pessoa_id);
 CREATE INDEX IF NOT EXISTS ix_participacoes_grupo ON grupo_participacoes(grupo_id);
+
+-- =============================================================
+--  Plano de visitação (v1.2)
+-- =============================================================
+-- Visitas às famílias: planejadas e realizadas, por pastor, presbítero ou diácono (CI art. 36 a; 51; 53).
+CREATE TABLE IF NOT EXISTS visitas (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  pessoa_id       INTEGER NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE, -- visitado (a família é a dele)
+  visitante_id    INTEGER REFERENCES pessoas(id) ON DELETE SET NULL,
+  visitante_nome  TEXT,
+  visitante_tipo  TEXT,               -- pastor | presbitero | diacono | outro
+  motivo          TEXT NOT NULL DEFAULT 'rotina',
+  urgente         INTEGER NOT NULL DEFAULT 0,
+  data_prevista   TEXT,
+  status          TEXT NOT NULL DEFAULT 'planejada' CHECK (status IN ('planejada','realizada','cancelada')),
+  realizada_em    TEXT,
+  ato_id          INTEGER REFERENCES atos_pastorais(id) ON DELETE SET NULL,
+  observacao      TEXT,
+  criado_em       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  atualizado_em   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_visitas_pessoa ON visitas(pessoa_id);
+CREATE INDEX IF NOT EXISTS ix_visitas_status ON visitas(status, data_prevista);
+
+-- Distribuição das famílias entre os visitantes (gravada para cada pessoa da família).
+CREATE TABLE IF NOT EXISTS visitacao_responsaveis (
+  pessoa_id       INTEGER PRIMARY KEY REFERENCES pessoas(id) ON DELETE CASCADE,
+  visitante_id    INTEGER REFERENCES pessoas(id) ON DELETE CASCADE,
+  atualizado_em   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+-- =============================================================
+--  Relatório anual ao Presbitério (CI art. 68)
+-- =============================================================
+-- Valores digitados ou ajustados no relatório de cada ano (os demais são calculados do rol).
+CREATE TABLE IF NOT EXISTS relatorios_anuais (
+  ano             INTEGER PRIMARY KEY,
+  valores         TEXT NOT NULL DEFAULT '{}',   -- JSON { campo: valor }
+  atualizado_em   TEXT
+);

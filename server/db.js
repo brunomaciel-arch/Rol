@@ -102,6 +102,12 @@ function migrar(c) {
     c.exec(`UPDATE pessoas SET pai_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.pai_nome AND q.id != pessoas.id LIMIT 1) WHERE pai_nome IS NOT NULL AND pai_id IS NULL;
             UPDATE pessoas SET mae_id = (SELECT q.id FROM pessoas q WHERE q.nome = pessoas.mae_nome AND q.id != pessoas.id LIMIT 1) WHERE mae_nome IS NOT NULL AND mae_id IS NULL;`);
   }
+  // v1.2: quem não quer receber comunicados; dados cadastrais da igreja para o relatório ao Presbitério.
+  if (!colunas('pessoas').has('nao_comunicar')) c.exec('ALTER TABLE pessoas ADD COLUMN nao_comunicar INTEGER NOT NULL DEFAULT 0');
+  const igreja = colunas('igreja');
+  for (const col of ['complemento', 'bairro', 'cep', 'telefone', 'email', 'cnpj', 'site', 'data_organizacao']) {
+    if (!igreja.has(col)) c.exec(`ALTER TABLE igreja ADD COLUMN ${col} TEXT`);
+  }
   // Índices da família (a ficha busca filhos por pai_id/mae_id).
   c.exec(`CREATE INDEX IF NOT EXISTS ix_pessoas_pai ON pessoas(pai_id);
           CREATE INDEX IF NOT EXISTS ix_pessoas_mae ON pessoas(mae_id);

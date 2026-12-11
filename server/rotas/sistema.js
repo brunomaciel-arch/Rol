@@ -16,7 +16,7 @@ import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '..
 
 export const sistema = Router();
 const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
-  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes'];
+  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais'];
 
 sistema.get('/catalogo', (_req, res) => {
   res.json({ tipos: TIPOS, situacoes: SITUACOES, funcoes: FUNCOES, cargos: CARGOS_ORGAO, materias: MATERIAS_ASSEMBLEIA });
@@ -25,6 +25,7 @@ sistema.get('/catalogo', (_req, res) => {
 // ---------------- Igreja / regras ----------------
 const CAMPOS_IGREJA = {
   nome: 'texto', cidade: 'texto', uf: 'texto', presbiterio: 'texto', sinodo: 'texto', endereco: 'texto',
+  complemento: 'texto', bairro: 'texto', cep: 'texto', telefone: 'texto', email: 'texto', cnpj: 'texto', site: 'texto', data_organizacao: 'texto',
   carencia_cargo_meses: [0, 60], carencia_oficial_meses: [0, 60], mandato_oficial_anos: [1, 5],
   mandato_pastor_anos: [1, 5], quorum_age_num: [1, 10], quorum_age_den: [1, 10],
   aviso_mandato_meses: [0, 12], validade_carta_meses: [1, 24],
@@ -45,6 +46,8 @@ sistema.put('/igreja', (req, res) => {
     }
   }
   if (upd.nome !== undefined && !upd.nome) throw erro(400, 'Informe o nome da igreja.');
+  if (upd.data_organizacao && !/^\d{4}-\d{2}-\d{2}$/.test(upd.data_organizacao)) throw erro(400, 'Data de organização inválida.');
+  if (upd.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(upd.email)) throw erro(400, 'E-mail da igreja inválido.');
   if (upd.quorum_age_num && upd.quorum_age_den && upd.quorum_age_num > upd.quorum_age_den) throw erro(400, 'Fração de quórum inválida.');
   const cols = Object.keys(upd);
   if (cols.length) {

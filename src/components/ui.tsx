@@ -166,7 +166,7 @@ export function Dialogo({ aberto, aoFechar, titulo, subtitulo, children, rodape,
 // ---------------- Abas ----------------
 export function Abas<T extends string>({ abas, ativa, aoMudar }: { abas: { id: T; rotulo: ReactNode; n?: number }[]; ativa: T; aoMudar: (id: T) => void }) {
   return (
-    <div className="nao-imprimir flex gap-1 overflow-x-auto border-b border-carvao-700" role="tablist">
+    <div className="nao-imprimir flex gap-1 overflow-x-auto overflow-y-hidden border-b border-carvao-700" role="tablist">
       {abas.map((a) => (
         <button
           key={a.id}

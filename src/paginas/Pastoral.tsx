@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { PlanoVisitacao } from './Visitacao';
 import {
   BookOpen, Plus, Pencil, Trash2, Printer, Phone, Mail, Landmark, CalendarDays, Plane, AlertTriangle,
   Mic, Droplets, Church, HeartHandshake, GraduationCap, Gavel, Compass, Sparkles, ShieldPlus,
@@ -75,6 +76,8 @@ type Aba = 'atividades' | 'relatorio' | 'licencas' | 'atribuicoes';
 
 // =====================================================================
 export function Pastoral() {
+  const [params, setParams] = useSearchParams();
+  const secao = params.get('secao') === 'visitacao' ? 'visitacao' : 'pastores';
   const { dados: cat } = useDados<CatalogoPastoral>('/pastoral/catalogo');
   const { dados: pastores, erro, carregando, recarregar } = useDados<Pastor[]>('/pastoral');
   const [selecionado, setSelecionado] = useState<number | null>(null);
@@ -100,16 +103,29 @@ export function Pastoral() {
       <Cabecalho
         sobretitulo="Constituição da IPB · Arts. 30–42 · Princípios de Liturgia"
         titulo="Área pastoral"
-        subtitulo="Registro do trabalho do pastor segundo suas funções e atribuições, com relatórios ao Conselho e ao Presbitério."
+        subtitulo="Registro do trabalho do pastor segundo suas funções e atribuições, com relatórios ao Conselho e ao Presbitério, e o plano de visitação às famílias."
         acoes={
-          <>
+          secao === 'pastores' && <>
             <Botao onClick={() => setFormPastor({})}><Plus className="size-4" /> Cadastrar pastor</Botao>
             {pastor && <Botao variante="primario" onClick={() => setFormAto({})}><Plus className="size-4" /> Registrar atividade</Botao>}
           </>
         }
       />
 
-      {!pastores?.length ? (
+      <div className="nao-imprimir mb-6">
+        <Abas<'pastores' | 'visitacao'>
+          ativa={secao}
+          aoMudar={(s) => setParams(s === 'visitacao' ? { secao: 'visitacao' } : {})}
+          abas={[
+            { id: 'pastores', rotulo: 'Pastores e atos pastorais' },
+            { id: 'visitacao', rotulo: 'Plano de visitação' },
+          ]}
+        />
+      </div>
+
+      {secao === 'visitacao' ? (
+        <PlanoVisitacao />
+      ) : !pastores?.length ? (
         <Cartao>
           <Vazio
             icone={<BookOpen className="size-8" />}
@@ -167,7 +183,7 @@ export function Pastoral() {
         </>
       )}
 
-      {pastor && (
+      {secao === 'pastores' && pastor && (
         <FormAto
           aberto={!!formAto}
           pastorId={pastor.id}

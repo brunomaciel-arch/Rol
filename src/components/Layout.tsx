@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList } from 'lucide-react';
 import { PaletaBusca, useAtalhoBusca } from './Busca';
 import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
@@ -12,11 +12,13 @@ import { Marca } from './Marca';
 const NAV = [
   { para: '/painel', rotulo: 'Painel', icone: LayoutDashboard, fim: true },
   { para: '/rol', rotulo: 'Rol de membros', icone: Users },
+  { para: '/comunicacao', rotulo: 'Lista para comunicação', icone: Megaphone },
   { para: '/cadastros', rotulo: 'Cadastros recebidos', icone: Inbox },
   { para: '/movimentacoes', rotulo: 'Movimentações', icone: ArrowLeftRight },
   { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
   { para: '/atas', rotulo: 'Atas do Conselho', icone: ScrollText },
   { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },
+  { para: '/relatorio-anual', rotulo: 'Relatório ao Presbitério', icone: ClipboardList },
   { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
   { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
   { para: '/aniversarios', rotulo: 'Aniversários e bodas', icone: Cake },

@@ -15,7 +15,7 @@ export const CAMPOS_PESSOA = [
   'nome', 'nascimento', 'genero', 'estado_civil', 'data_casamento', 'conjuge_id', 'conjuge_nome',
   'pai_nome', 'mae_nome', 'telefone', 'telefone2', 'email', 'logradouro', 'numero', 'complemento',
   'bairro', 'cidade', 'uf', 'cep', 'batismo_data', 'batismo_tipo', 'batismo_igreja', 'batismo_oficiante',
-  'civilmente_capaz', 'congregacao', 'observacoes',
+  'civilmente_capaz', 'congregacao', 'observacoes', 'nao_comunicar',
 ];
 const CAMPOS_DATA = ['nascimento', 'data_casamento', 'batismo_data'];
 const ESTADOS_CIVIS = ['solteiro', 'casado', 'viuvo', 'divorciado', 'separado', 'uniao_estavel'];
@@ -46,6 +46,7 @@ export function validarPessoa(entrada, { parcial = false } = {}) {
   if (p.conjuge_id === '' || p.conjuge_id === undefined) delete p.conjuge_id;
   if (p.conjuge_id != null) p.conjuge_id = Number(p.conjuge_id);
   if ('civilmente_capaz' in p) p.civilmente_capaz = p.civilmente_capaz ? 1 : 0;
+  if ('nao_comunicar' in p) p.nao_comunicar = p.nao_comunicar ? 1 : 0;
   return limpar(p);
 }
 

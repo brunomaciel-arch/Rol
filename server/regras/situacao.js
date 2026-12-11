@@ -54,7 +54,8 @@ export function derivarEstado(pessoa, eventos, cfg = {}, ref = hojeISO()) {
     alertas: [],
   };
 
-  for (const ev of eventosValidos(eventos)) {
+  // Só o que aconteceu até a data de referência (estado "naquela data").
+  for (const ev of eventosValidos(eventos).filter((x) => x.data <= ref)) {
     const t = TIPOS[ev.tipo];
     if (!t) continue;
 

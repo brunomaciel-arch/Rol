@@ -80,6 +80,7 @@ export interface Pessoa {
   batismo_igreja: string | null;
   batismo_oficiante: string | null;
   civilmente_capaz: number;
+  nao_comunicar?: number;
   congregacao: string | null;
   observacoes: string | null;
   criado_em: string;

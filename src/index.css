@@ -262,3 +262,96 @@
     break-after: auto;
   }
 }
+
+/* ------------------------------------------------------------------ listas e formulários impressos */
+.papel-lista {
+  font-family: 'Liberation Sans', Arial, Helvetica, sans-serif;
+  color: #000;
+  background: #fff;
+  font-size: 9.5pt;
+  line-height: 1.35;
+}
+@media screen {
+  .papel-lista {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto 10mm;
+    padding: 14mm 13mm;
+    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+  }
+  .papel-lista.paisagem {
+    width: 297mm;
+    min-height: 210mm;
+  }
+}
+.papel-lista h1 {
+  font-size: 13pt;
+  font-weight: 700;
+  margin: 0;
+}
+.papel-lista h2 {
+  font-size: 11pt;
+  font-weight: 700;
+  margin: 6mm 0 2mm;
+  padding: 1mm 2mm;
+  background: #e8e8e8;
+  border: 1px solid #999;
+}
+.papel-lista h3 {
+  font-size: 10pt;
+  font-weight: 700;
+  margin: 3mm 0 1mm;
+}
+.papel-lista table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.papel-lista th,
+.papel-lista td {
+  border: 1px solid #999;
+  padding: 1mm 1.6mm;
+  text-align: left;
+  vertical-align: top;
+}
+.papel-lista th {
+  background: #f1f1f1;
+  font-weight: 700;
+  font-size: 8.5pt;
+}
+.papel-lista td.num,
+.papel-lista th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.papel-lista tr {
+  break-inside: avoid;
+}
+.papel-lista .quebra {
+  break-before: page;
+}
+.papel-lista h2,
+.papel-lista h3 {
+  break-after: avoid;
+}
+.papel-lista table {
+  break-inside: auto;
+}
+.papel-lista .rodape-form {
+  margin-top: 4mm;
+  font-size: 8pt;
+  color: #444;
+}
+@media print {
+  .papel-lista,
+  .papel-lista * {
+    color: #000 !important;
+    border-color: #999 !important;
+  }
+  .papel-lista th,
+  .papel-lista h2 {
+    background: #eee !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

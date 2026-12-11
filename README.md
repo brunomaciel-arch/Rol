@@ -1,6 +1,6 @@
 # Rol
 
-**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários e área pastoral, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
+**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários e área pastoral com plano de visitação, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
 **Offline-first e local-first.** É um programa Electron sem servidor e sem rede: nenhuma porta é aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só podem ser acessados **no computador onde ela está registrada, com a senha da igreja**, ou levados por backup/exportação.
 
@@ -53,7 +53,7 @@ No `npm run dev` não há servidor web: o Vite só recompila a interface em `dis
 | `npm run dev` | aplicativo em modo de desenvolvimento |
 | `npm start` | compila a interface e abre o aplicativo como ficará empacotado |
 | `npm run seed` | cria a igreja **de demonstração** (dados fictícios) na pasta de dados do aplicativo e mostra a senha dela (anotada também em `SENHA-DEMONSTRACAO.txt` na pasta de dados) |
-| `npm test` | testes (regras constitucionais, família, formulário cifrado, fila, pasta de dados, chave de recuperação, segunda pasta, importação, cartas, atas, funções, busca e registro) — rodam com o Node do Electron |
+| `npm test` | testes (regras constitucionais, família, formulário cifrado, fila, pasta de dados, chave de recuperação, segunda pasta, importação, cartas, atas, funções, busca, registro, visitação, comunicação e relatório ao Presbitério) — rodam com o Node do Electron |
 | `npm run typecheck` | verificação de tipos da interface |
 | `npm run dist:win` | gera instalador e `.exe` portátil para Windows (rodar no Windows) |
 | `npm run dist:linux` | gera AppImage para Linux (com `latest-linux.yml` para a atualização automática) |
@@ -102,6 +102,8 @@ server/
 ├── registro.js            registro de erros local (rol.log), sem dados de membros
 ├── importacao.js          importação de planilhas (.xlsx/.csv): colunas, conversões, duplicados, família
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
+├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
+├── relatorio.js           relatório anual ao Presbitério (modelo CSM-IPB): cálculo, ajustes e totais
 ├── caminho-dados.js       pasta de dados do aplicativo (AppData etc.)
 ├── db.js                  node:sqlite em memória, abrir/gravar cifrado, igrejas, transações
 ├── schema.sql             esquema (com gatilhos de imutabilidade)
@@ -117,17 +119,20 @@ server/
 │   ├── pastoral.js        atribuições do ministro, tipos de ato, férias e licenças
 │   └── datas.js
 └── rotas/                 membros (e busca), movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros,
-                           importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes
+                           importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes,
+                           visitacao, comunicacao, relatorio (anual ao Presbitério)
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
 ├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
-│                          Documentos, Funcoes, Pastoral, Aniversarios, Assembleias, Configuracoes, Imprimir (papel A4 / PDF)
+│                          Documentos, Funcoes, Pastoral, Visitacao, Comunicacao, RelatorioAnual, Aniversarios, Assembleias,
+│                          Configuracoes, Imprimir e ImprimirListas (papel A4 / PDF)
 ├── components/            ui.tsx (primitivas), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
 │                          EmitirDocumento, EditorModelos, Protecao, AvisoProtecao, AvisoAtualizacao, Falha
-└── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas)
+└── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas), relatorioAnual
 tests/regras.test.js       19 cenários (rol, governo, assembleia, pastoral, senha e cifra)
 tests/cadastros.test.js    5 cenários (família por vínculo, cadastro em aberto, formulário cifrado, fila)
 tests/sistema.test.js      2 cenários (migração da pasta de dados)
 tests/recursos.test.js     9 cenários (recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
+tests/v12.test.js          3 cenários (famílias e plano de visitação, lista para comunicação, relatório ao Presbitério)
 ```
 
 ## Busca de membros
@@ -165,6 +170,30 @@ Segue o **Regulamento para Confecção de Atas dos Concílios da IPB** (Manual P
 ## Funções da igreja
 
 **Funções da igreja** reúne **sociedades internas** (UCP, UPA, UMP, SAF, UPH — criadas com um clique), **Escola Dominical**, departamentos, ministérios e comissões. Para cada grupo: diretoria e cargos com mandato (o fim é calculado pela duração padrão do grupo; avisa quando está para vencer), participantes, histórico, e **sugestões** de quem cabe no perfil (faixa etária e gênero). As faixas etárias e mandatos das sociedades são sugestões editáveis — confira o Manual Unificado das Sociedades Internas. As funções aparecem na ficha do membro.
+
+## Plano de visitação
+
+Na **Área pastoral → Plano de visitação**. Os membros do rol são agrupados em **famílias** (cônjuges, filhos menores ou não comungantes e quem mora no mesmo endereço), e cada família fica sob um **responsável**: pastor, presbítero ou diácono em exercício (CI art. 36 a, f; 51; 53).
+
+- **Prioridades:** famílias sem visita há mais do intervalo definido (12 meses por padrão), sem nenhuma visita registrada, com **luto** recente (falecimento de familiar), **enfermidade** (visita a enfermo ou Ceia em casa recentes), membro **afastado**, **novo membro**, bebê, idoso (80+) ou adolescente a preparar para a profissão de fé.
+- **Distribuição:** manual, família a família, ou **automática** — mantém o mesmo bairro com o mesmo visitante e equilibra a quantidade.
+- **Gerar plano:** agenda num período as famílias que aguardam visita, as de maior prioridade primeiro, até N visitas por semana para cada visitante, sem duplicar as já agendadas.
+- **Agenda:** por semana, com “Feita”, “Remarcar” e “Cancelar”; **imprimir a agenda** de cada visitante (com endereço, telefone e espaço para anotar). Visita feita pelo pastor pode entrar também nos atos pastorais dele.
+- O número de **visitas feitas por presbíteros e diáconos** vai para o relatório ao Presbitério. Observações não devem conter conteúdo de aconselhamento.
+
+## Lista para comunicação
+
+**Lista para comunicação** escolhe o público — todo o rol, comungantes, em plena comunhão, não comungantes, sem vínculo — e filtra por grupo ou sociedade, oficiais, gênero, faixa etária, mês de aniversário, congregação e canal (celular, e-mail, endereço), com a opção de **uma linha por família**. Ações: **copiar telefones** no formato internacional (+55…, aceito pelo WhatsApp), **copiar e-mails**, exportar **contatos (.vcf)** para o celular (base para listas de transmissão), **planilha (.csv)** e **imprimir a lista**. Quem marcou **“Não deseja receber comunicados”** na ficha fica de fora (LGPD art. 18); rol separado e falecidos nunca aparecem. Exportar pede confirmação, porque os contatos saem da proteção do Rol.
+
+## Relatório ao Presbitério
+
+**Relatório ao Presbitério** (CI art. 68) segue o modelo da IPB (CSM-IPB) e as regras do *Manual de Preenchimento dos Relatórios Eletrônicos* da Secretaria Executiva:
+
+- **Informações Cadastrais e Estatísticas de Comunidade Presbiteriana:** I – Identificação (guardada no cadastro da igreja); II – Estrutura (liderança formal, estrutura do trabalho, departamentos internos); III – Rol de membros, com **homens/mulheres/total** por forma de admissão (profissão de fé; profissão de fé e batismo; transferência; jurisdição; restauração; designação do Presbitério; batismo, transferência e jurisdição de não comungantes) e de demissão (transferência, falecimento, exclusão, ordenação; profissão de fé de não comungantes), rol do ano anterior e do atual, rol separado, diferença e **rol atual**; IV – Informações financeiras (receitas, despesas por categoria, saldos e grandes totais, com sugestão do dízimo ao Supremo Concílio); V – Informações finais (secretário do Conselho, local e data).
+- **Relatório do Conselho:** organização, supervisão espiritual (Santa Ceia, evangelização, capacitações, visitas de oficiais), supervisão administrativa (reuniões do Conselho e assembleias, oficiais com mandato a vencer…), planejamento estratégico e patrimônio.
+- Tudo o que o Rol sabe vem **calculado** (rol, oficiais, Escola Dominical, departamentos, Santa Ceia, reuniões, assembleias, visitas, secretário); cada número pode ser **ajustado**, e o valor do Rol continua à vista para voltar a ele. O restante é digitado e fica salvo por ano.
+- **Conferências:** a conta *ano anterior + admissões − demissões = rol atual* (com a explicação das diferenças: transcrições, restaurações de afastados, rol separado) e a igualdade dos grandes totais financeiros.
+- **Imprimir / PDF** no formato do modelo, com assinatura do secretário do Conselho, e **planilha (.csv)** para facilitar o lançamento no sistema eletrônico do Presbitério.
 
 ## Família e cadastros em aberto
 

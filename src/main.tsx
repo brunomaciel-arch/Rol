@@ -23,6 +23,9 @@ import { Atas } from './paginas/Atas';
 import { EditorAta } from './paginas/EditorAta';
 import { Funcoes } from './paginas/Funcoes';
 import { ImprimirAta, ImprimirDocumento, ImprimirLivro, ImprimirTermo } from './paginas/Imprimir';
+import { ImprimirComunicacao, ImprimirRelatorioAnual, ImprimirVisitas } from './paginas/ImprimirListas';
+import { Comunicacao } from './paginas/Comunicacao';
+import { RelatorioAnual } from './paginas/RelatorioAnual';
 import { Vazio } from './components/ui';
 
 // Erros não tratados da interface vão para o registro local (sem dados de membros).
@@ -47,6 +50,9 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="ata/:id" element={<ImprimirAta />} />
                 <Route path="livro/:id" element={<ImprimirLivro />} />
                 <Route path="termo/:id/:qual" element={<ImprimirTermo />} />
+                <Route path="visitas" element={<ImprimirVisitas />} />
+                <Route path="comunicacao" element={<ImprimirComunicacao />} />
+                <Route path="relatorio-anual/:ano" element={<ImprimirRelatorioAnual />} />
               </Route>
               <Route element={<Layout />}>
                 <Route path="painel" element={<Painel />} />
@@ -61,6 +67,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="atas/:id" element={<EditorAta />} />
                 <Route path="documentos" element={<Documentos />} />
                 <Route path="funcoes" element={<Funcoes />} />
+                <Route path="comunicacao" element={<Comunicacao />} />
+                <Route path="relatorio-anual" element={<RelatorioAnual />} />
                 <Route path="aniversarios" element={<Aniversarios />} />
                 <Route path="assembleias" element={<Assembleias />} />
                 <Route path="configuracoes" element={<Configuracoes />} />

@@ -10,6 +10,7 @@ import { FormMembro } from '../components/FormMembro';
 import { Movimentar } from '../components/Movimentar';
 import { CuidadoPastoral } from './Pastoral';
 import { EmitirDocumento } from '../components/EmitirDocumento';
+import { VisitasDaPessoa } from './Visitacao';
 
 const ESTADO_CIVIL: Record<string, string> = {
   solteiro: 'Solteiro(a)',
@@ -167,6 +168,7 @@ export function Ficha() {
           </Cartao>
 
           <CuidadoPastoral pessoaId={p.id} />
+          <VisitasDaPessoa pessoaId={p.id} />
 
           {!!f.funcoesIgreja?.length && (
             <Cartao titulo={<span className="flex items-center gap-2"><Network className="size-4 text-ouro-500" /> Funções na igreja</span>} acao={<Link to="/funcoes" className="text-xs text-ouro-400">Funções</Link>}>

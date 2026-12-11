@@ -21,6 +21,9 @@ import { importacao } from './rotas/importacao.js';
 import { documentos } from './rotas/documentos.js';
 import { atas } from './rotas/atas.js';
 import { funcoes } from './rotas/funcoes.js';
+import { visitacao } from './rotas/visitacao.js';
+import { comunicacao } from './rotas/comunicacao.js';
+import { relatorioAnual } from './rotas/relatorio.js';
 import { registrarErro } from './registro.js';
 import { marcarAlteracao, backupExternoAoFechar } from './protecao.js';
 
@@ -55,6 +58,9 @@ function criarApp() {
   a.use('/api/documentos', documentos);
   a.use('/api/atas', atas);
   a.use('/api/funcoes', funcoes);
+  a.use('/api/visitacao', visitacao);
+  a.use('/api/comunicacao', comunicacao);
+  a.use('/api/relatorio-anual', relatorioAnual);
   a.use((_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
   // eslint-disable-next-line no-unused-vars
   a.use((err, req, res, _next) => {

@@ -12,13 +12,13 @@ import type { Ata, Documento, Livro } from '../lib/tiposDocs';
 import { Botao } from '../components/ui';
 
 /** Margens próprias para o papel (o resto do aplicativo usa outras ao imprimir listas). */
-function usePagina() {
+function usePagina(margem: string, paisagem: boolean) {
   useEffect(() => {
     const st = document.createElement('style');
-    st.textContent = '@page { size: A4; margin: 0 } @media print { html, body, #root { height: auto !important; background: #fff !important } }';
+    st.textContent = `@page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: ${margem} } @media print { html, body, #root { height: auto !important; background: #fff !important } }`;
     document.head.appendChild(st);
     return () => st.remove();
-  }, []);
+  }, [margem, paisagem]);
 }
 
 /** Ajusta as linhas de hífens para um número inteiro de linhas (sem linha cortada ao meio). */
@@ -35,10 +35,10 @@ function useHifensInteiros(dep: unknown) {
   }, [dep]);
 }
 
-function Moldura({ titulo, nomeArquivo, children, pronto, aviso }: { titulo: string; nomeArquivo: string; children: ReactNode; pronto: boolean; aviso?: string | null }) {
+export function Moldura({ titulo, nomeArquivo, children, pronto, aviso, margem = '0', paisagem = false }: { titulo: string; nomeArquivo: string; children: ReactNode; pronto: boolean; aviso?: string | null; margem?: string; paisagem?: boolean }) {
   const nav = useNavigate();
   const toast = useToast();
-  usePagina();
+  usePagina(margem, paisagem);
   useEffect(() => {
     document.title = `${titulo} — Rol`;
     return () => {
@@ -68,7 +68,7 @@ function Moldura({ titulo, nomeArquivo, children, pronto, aviso }: { titulo: str
   );
 }
 
-function Erro({ texto }: { texto: string }) {
+export function Erro({ texto }: { texto: string }) {
   const nav = useNavigate();
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 text-chumbo-300">

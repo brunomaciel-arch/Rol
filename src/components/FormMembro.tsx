@@ -224,6 +224,14 @@ export function FormMembro({
           <Campo rotulo="Telefone"><Entrada {...txt('telefone')} placeholder="(00) 00000-0000" /></Campo>
           <Campo rotulo="Telefone 2"><Entrada {...txt('telefone2')} /></Campo>
           <Campo rotulo="E-mail" className="col-span-2"><Entrada type="email" {...txt('email')} /></Campo>
+          <div className="col-span-2">
+            <Caixa
+              rotulo="Não deseja receber comunicados da igreja"
+              checked={!!Number(f.nao_comunicar ?? 0)}
+              onChange={(v) => set('nao_comunicar')(v ? 1 : 0)}
+              dica="A pessoa fica fora da Lista para comunicação (LGPD art. 18). Continua no rol normalmente."
+            />
+          </div>
           <Campo rotulo="Logradouro" className="col-span-2"><Entrada {...txt('logradouro')} /></Campo>
           <Campo rotulo="Número"><Entrada {...txt('numero')} /></Campo>
           <Campo rotulo="Complemento"><Entrada {...txt('complemento')} /></Campo>

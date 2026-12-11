@@ -117,11 +117,12 @@ function registrarIpc() {
   ipcMain.handle('salvar-texto', async (evento, { nome, conteudo }) => {
     if (!deConfianca(evento)) return { cancelado: true };
     const limpo = String(nome).replace(/[^\p{L}\p{N} ._-]/gu, '');
-    const ext = /\.csv$/i.test(limpo) ? 'csv' : 'txt';
+    const FILTROS = { csv: { name: 'Planilha (CSV)', extensions: ['csv'] }, vcf: { name: 'Contatos (vCard)', extensions: ['vcf'] }, txt: { name: 'Texto', extensions: ['txt'] } };
+    const ext = /\.(csv|vcf)$/i.exec(limpo)?.[1].toLowerCase() ?? 'txt';
     const escolha = await dialog.showSaveDialog(janela, {
       title: 'Salvar',
       defaultPath: path.join(app.getPath('documents'), limpo),
-      filters: [ext === 'csv' ? { name: 'Planilha (CSV)', extensions: ['csv'] } : { name: 'Texto', extensions: ['txt'] }],
+      filters: [FILTROS[ext]],
     });
     if (escolha.canceled || !escolha.filePath) return { cancelado: true };
     fs.writeFileSync(escolha.filePath, String(conteudo), 'utf8');
