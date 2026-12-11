@@ -238,7 +238,8 @@ export function tiposPermitidos(estado, pessoa, temOficioAtivo = false) {
         continue;
       }
       if (estado.demissao?.tipo === 'falecimento') { nao(tipo, 'Registro de falecido.'); continue; }
-      if (def.rol === 'nao_comungante' && estado.idade != null && estado.idade >= 18) {
+      // A transcrição registra o rol como estava (mesmo maior de 18): o alerta de maioridade aparece depois.
+      if (def.rol === 'nao_comungante' && !def.transcricao && estado.idade != null && estado.idade >= 18) {
         nao(tipo, 'O rol de não comungantes é de menores de 18 anos (CI art. 12).');
         continue;
       }

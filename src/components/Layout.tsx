@@ -1,6 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search } from 'lucide-react';
+import { PaletaBusca, useAtalhoBusca } from './Busca';
+import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
 import { useApp, useDados } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
@@ -13,6 +15,9 @@ const NAV = [
   { para: '/cadastros', rotulo: 'Cadastros recebidos', icone: Inbox },
   { para: '/movimentacoes', rotulo: 'Movimentações', icone: ArrowLeftRight },
   { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
+  { para: '/atas', rotulo: 'Atas do Conselho', icone: ScrollText },
+  { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },
+  { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
   { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
   { para: '/aniversarios', rotulo: 'Aniversários e bodas', icone: Cake },
   { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
@@ -29,6 +34,9 @@ export function Layout() {
   const { igreja } = useApp();
   const { pathname } = useLocation();
   const { dados: fila } = useDados<{ pendentes: number }>('/cadastros/config', [pathname]);
+  const [busca, setBusca] = useState(false);
+  const abrirBusca = useCallback(() => setBusca(true), []);
+  useAtalhoBusca(abrirBusca);
   return (
     <div className="flex h-full">
       <aside className="nao-imprimir flex w-64 shrink-0 flex-col border-r border-carvao-700 bg-carvao-850">
@@ -44,8 +52,17 @@ export function Layout() {
           </div>
         </div>
         <IgrejaAtual nome={igreja?.nome ?? '…'} local={[igreja?.cidade, igreja?.uf].filter(Boolean).join(' – ')} />
+        <div className="px-3 pt-3">
+          <button
+            onClick={abrirBusca}
+            className="flex h-9 w-full items-center gap-2.5 rounded-md border border-carvao-700 bg-carvao-900/70 px-3 text-sm text-chumbo-500 transition-colors hover:border-chumbo-600 hover:text-chumbo-300"
+          >
+            <Search className="size-4" /> Buscar membro
+            <kbd className="ml-auto rounded border border-chumbo-700 px-1 text-[10px]">Ctrl K</kbd>
+          </button>
+        </div>
         <div className="linha-ouro mx-5 my-4 opacity-30" />
-        <nav className="flex flex-1 flex-col gap-0.5 px-3">
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
           {NAV.map(({ para, rotulo, icone: Icone, fim }) => (
             <NavLink
               key={para}
@@ -83,10 +100,12 @@ export function Layout() {
         <IndicadorArmazenamento />
       </aside>
       <main className="flex-1 overflow-y-auto">
+        <AvisoAtualizacao />
         <div className="mx-auto max-w-7xl px-8 py-8">
           <Outlet />
         </div>
       </main>
+      <PaletaBusca aberta={busca} aoFechar={() => setBusca(false)} />
     </div>
   );
 }

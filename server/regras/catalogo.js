@@ -57,6 +57,21 @@ export const TIPOS = {
     base: 'CI art. 17 c', campos: ['igreja_relacionada'],
   },
 
+  // ---------- Implantação do Rol ----------
+  // Membros que JÁ estavam arrolados antes do sistema (livro de rol, planilha). Não é uma forma
+  // de recepção da Constituição: só transcreve o registro anterior e não entra na estatística
+  // de recepções do ano. Quando a forma e a data reais são conhecidas, use o tipo próprio.
+  transcricao_comungante: {
+    grupo: 'admissao', rol: 'comungante', rotulo: 'Transcrição do rol anterior (comungante)',
+    descricao: 'Já era membro comungante antes da implantação do Rol (livro de rol ou planilha anterior). Não conta como recepção na estatística.',
+    base: 'Registro anterior', campos: [], transcricao: true, estatistica: false,
+  },
+  transcricao_nao_comungante: {
+    grupo: 'admissao', rol: 'nao_comungante', rotulo: 'Transcrição do rol anterior (não comungante)',
+    descricao: 'Já era membro não comungante antes da implantação do Rol. Não conta como recepção na estatística.',
+    base: 'Registro anterior', campos: [], transcricao: true, estatistica: false,
+  },
+
   // ---------- Transferência (CI art. 18–22) ----------
   carta_expedida: {
     grupo: 'transferencia', rotulo: 'Carta de transferência expedida',

@@ -58,3 +58,6 @@ export function mesesParaTexto(m: number) {
   const r = m % 12;
   return [a ? `${a} ano${a > 1 ? 's' : ''}` : '', r ? `${r} ${r > 1 ? 'meses' : 'mês'}` : ''].filter(Boolean).join(' e ') || '0 meses';
 }
+
+/** Tira o título que já venha no nome ("Rev. Fulano" → "Fulano"). */
+export const semTitulo = (n: string) => n.replace(/^(Rev(\.|erendo)?|Revda?\.|Presb(\.|ítero)|Diác(\.|ono)|Pr\.|Pastor)\s+/i, '').trim();

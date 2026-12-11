@@ -8,10 +8,11 @@ import { iniciar, criarPerfil, db, fecharConexao, DIR_DADOS } from './db.js';
 import { hojeISO, somarMeses, somarAnos, somarDias } from './regras/datas.js';
 
 const HOJE = hojeISO();
+const dataBRseed = (iso) => iso.split('-').reverse().join('/');
 const ANO = Number(HOJE.slice(0, 4));
 const MES = HOJE.slice(5, 7);
 iniciar();
-const { id, senha } = criarPerfil('IP Demonstração (dados fictícios)');
+const { id, senha, recuperacao } = criarPerfil('IP Demonstração (dados fictícios)');
 const c = db();
 
 c.prepare(`UPDATE igreja SET cidade='Campinas', uf='SP', presbiterio='Presbitério Exemplo', sinodo='Sínodo Exemplo',
@@ -251,10 +252,78 @@ c.exec('COMMIT');
   const { atender } = await import('./app.js');
   const r = await atender({ metodo: 'POST', url: '/cadastros/importar', binario: globalThis.__cadastroDemo });
   if (r.status >= 400) console.warn('Cadastro de demonstração não importado:', r.corpo);
+
+  // --- Funções da igreja, cartas/certidões e livro de atas, pelas mesmas rotas do aplicativo ---
+  const pedir = async (metodo, url, corpo) => {
+    const x = await atender({ metodo, url, corpo });
+    if (x.status >= 400) throw new Error(`${metodo} ${url}: ${JSON.stringify(x.corpo)}`);
+    return x.corpo;
+  };
+  const idDe = (nome) => c.prepare('SELECT id FROM pessoas WHERE nome = ?').get(nome)?.id;
+  try {
+    await pedir('POST', '/funcoes/padrao', {});
+    const grupos = (await pedir('GET', '/funcoes')).grupos;
+    const g = (sigla) => grupos.find((x) => x.sigla === sigla).id;
+    const inicioAno = `${ANO}-01-20`;
+    for (const [sigla, funcao] of [['SAF', 'Presidente'], ['UMP', 'Presidente'], ['UPH', 'Presidente'], ['EBD', 'Superintendente']]) {
+      const det = await pedir('GET', `/funcoes/${g(sigla)}`);
+      const [primeiro, ...resto] = det.sugestoes;
+      if (primeiro) await pedir('POST', `/funcoes/${g(sigla)}/participantes`, { pessoa_id: primeiro.id, funcao, inicio: inicioAno, ata_referencia: `Eleição de ${dataBRseed(somarDias(inicioAno, -10))}` });
+      if (resto.length) await pedir('POST', `/funcoes/${g(sigla)}/participantes`, { pessoas: resto.slice(0, 12).map((x) => x.id), funcao: det.funcoes.at(-1), inicio: `${ANO - 1}-03-01` });
+    }
+    const louvor = (await pedir('POST', '/funcoes', { tipo: 'ministerio', nome: 'Ministério de Louvor', mandato_meses: 12 })).id;
+    const ruth = idDe('Ruth Oliveira Prado') ?? idDe('Isabela Rocha Monteiro');
+    if (ruth) await pedir('POST', `/funcoes/${louvor}/participantes`, { pessoa_id: ruth, funcao: 'Regente', inicio: inicioAno });
+
+    // Documentos
+    const qualquer = c.prepare("SELECT p.id FROM pessoas p JOIN movimentacoes m ON m.pessoa_id = p.id WHERE m.tipo IN ('profissao_fe','profissao_fe_batismo') AND p.batismo_data IS NOT NULL LIMIT 1").get();
+    if (qualquer) {
+      for (const tipo of ['declaracao_membro', 'certidao_profissao']) {
+        const pv = await pedir('POST', '/documentos/previa', { tipo, pessoa_id: qualquer.id });
+        if (!pv.corpo.includes('____')) await pedir('POST', '/documentos', { tipo, pessoa_id: qualquer.id, corpo: pv.corpo, dados: { data: somarDias(HOJE, -12) } });
+      }
+    }
+
+    // Livro de atas: continua a numeração do livro em papel (livro 3, próxima ata nº 214).
+    await pedir('POST', '/atas/livros', { tipo: 'conselho', numero: 4, abertura: somarDias(HOJE, -120), folhas: 100, primeira_ata: 214, local: 'na sala do Conselho' });
+    const novaAta = async (data, anterior, lavrar) => {
+      const ctx = await pedir('GET', `/atas/contexto?livro=conselho&data=${data}`);
+      const presentes = [...ctx.conselho.pastores, ...ctx.conselho.presbiteros].map((m) => ({ pessoa_id: m.pessoa_id, nome: m.nome, funcao: m.funcao, presente: true }));
+      const secId = ctx.conselho.secretario?.pessoa_id;
+      const faltou = presentes.filter((p) => p.funcao === 'presbitero' && p.pessoa_id !== secId).at(-1);
+      if (faltou && presentes.length > 3) faltou.presente = false;
+      const movs = ctx.sugestoes.movimentacoes.filter((m) => !m.jaEmAta).slice(0, 6);
+      const itens = [];
+      if (movs.length) itens.push({ secao: 'internos', titulo: 'Movimentação de membros', texto: movs.map((m) => m.frase).join('; ') });
+      if (ctx.sugestoes.relatorio) itens.push({ secao: 'internos', titulo: 'Relatório de atos pastorais', texto: ctx.sugestoes.relatorio });
+      itens.push({ secao: 'internos', titulo: 'Escola Dominical', texto: 'Aprovou o calendário de classes do próximo trimestre apresentado pelo superintendente' });
+      itens.push({ secao: 'externos', titulo: 'Presbitério', texto: 'Tomou conhecimento da convocação da reunião ordinária do Presbitério Exemplo e designou o presbítero representante' });
+      const aus = presentes.filter((p) => p.presente === false).map((p) => ({ nome: p.nome, justificativa: 'por motivo de viagem' }));
+      const dados = {
+        presidente: { nome: ctx.conselho.presidente?.nome }, secretario: { nome: ctx.conselho.secretario?.nome, modo: 'efetivo' },
+        presentes, ausentes: aus, oracao_inicial: ctx.conselho.presbiteros[0] ? `Presb. ${ctx.conselho.presbiteros[0].nome}` : ctx.conselho.presidente?.nome,
+        devocional: 'com leitura bíblica de Salmo 133', ata_anterior: anterior ? { situacao: 'aprovada', numero: anterior } : { situacao: 'aprovada', numero: 213 },
+        itens, oracao_final: ctx.conselho.presidente?.nome,
+      };
+      const { id: ataId } = await pedir('POST', '/atas', { livro: 'conselho', tipo: 'ordinaria', data, hora_inicio: '19:30', hora_fim: '21:15', local: 'na sala do Conselho', dados, movimentacoes: movs.map((m) => m.id) });
+      const gtxt = await pedir('POST', `/atas/${ataId}/gerar`, {});
+      await pedir('PUT', `/atas/${ataId}`, { texto: gtxt.texto, notas: gtxt.notas });
+      if (lavrar) {
+        const palavras = gtxt.texto.split(/\s+/).length;
+        await pedir('POST', `/atas/${ataId}/lavrar`, { folhas: Math.max(1, Math.ceil((palavras + 100) / 600)) });
+      }
+      return ataId;
+    };
+    await novaAta(somarDias(HOJE, -75), null, true);
+    await novaAta(somarDias(HOJE, -40), 214, true);
+    await novaAta(somarDias(HOJE, -5), 215, false);
+  } catch (e) {
+    console.warn('Dados de demonstração (funções, documentos, atas) incompletos:', e.message);
+  }
 }
 fecharConexao(); // grava, cifrado
 const arqSenha = path.join(DIR_DADOS, 'SENHA-DEMONSTRACAO.txt');
-fs.writeFileSync(arqSenha, `Igreja de demonstração (dados fictícios): ${id}\nSenha: ${senha}\n`);
+fs.writeFileSync(arqSenha, `Igreja de demonstração (dados fictícios): ${id}\nSenha: ${senha}\nChave de recuperação: ${recuperacao}\n`);
 console.log(`\n  ✦ Igreja de demonstração criada: ${id}`);
 console.log(`    Senha: ${senha}`);
 console.log(`    (anotada também em ${arqSenha})\n`);

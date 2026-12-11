@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, UserPlus, Download, Printer, AlertTriangle, Users, CircleDashed, UserRoundPlus } from 'lucide-react';
+import { Search, UserPlus, Download, Printer, AlertTriangle, Users, CircleDashed, UserRoundPlus, FileSpreadsheet } from 'lucide-react';
 import { useApp, useDados } from '../lib/contexto';
 import { salvarArquivoTexto } from '../lib/api';
 import type { MembroResumo } from '../lib/tipos';
@@ -63,6 +63,7 @@ export function Rol() {
           <>
             <Botao onClick={exportarCSV} disabled={!lista.length}><Download className="size-4" /> CSV</Botao>
             <Botao onClick={() => window.print()} disabled={!lista.length}><Printer className="size-4" /> Imprimir</Botao>
+            <Botao onClick={() => nav('/rol/importar')} title="Trazer membros de uma planilha Excel ou CSV"><FileSpreadsheet className="size-4" /> Importar</Botao>
             <Botao onClick={() => setParams({ novo: 'cadastro' })} title="Frequentador, familiar, criança… sem recepção como membro"><UserRoundPlus className="size-4" /> Cadastrar pessoa</Botao>
             <Botao variante="primario" onClick={() => setParams({ novo: '1' })}><UserPlus className="size-4" /> Receber membro</Botao>
           </>

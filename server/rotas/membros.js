@@ -5,7 +5,8 @@ import { derivarEstado, tiposPermitidos, avisosLancamento, eventosValidos } from
 import { elegibilidadeOficial } from '../regras/oficiais.js';
 import { ehDataValida, hojeISO } from '../regras/datas.js';
 import { cfg, membrosComEstado, estadoDe, oficiosDetalhados } from '../servicos.js';
-import { validarPessoa, inserirPessoa, aplicarFamilia, familiaDe } from '../familia.js';
+import { validarPessoa, inserirPessoa, aplicarFamilia, familiaDe, normalizarNome } from '../familia.js';
+import { funcoesDaPessoa } from './funcoes.js';
 
 export const membros = Router();
 
@@ -103,6 +104,37 @@ membros.get('/opcoes', (_req, res) => {
   );
 });
 
+/**
+ * Busca rápida em todas as pessoas (rol, histórico e sem vínculo): nome sem acento, parte do nome,
+ * telefone (só dígitos) ou e-mail. Ordena por relevância.
+ */
+membros.get('/busca', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const limite = Math.min(50, Number(req.query.limite) || 12);
+  if (q.length < 2) return res.json([]);
+  const termo = normalizarNome(q);
+  const partesQ = termo.split(' ').filter(Boolean);
+  const dig = q.replace(/\D/g, '');
+  const mail = q.toLowerCase();
+  const achados = [];
+  for (const { pessoa, estado } of membrosComEstado()) {
+    const n = normalizarNome(pessoa.nome);
+    let pontos = 0;
+    if (n === termo) pontos = 100;
+    else if (n.startsWith(termo)) pontos = 80;
+    else if (partesQ.length && partesQ.every((p) => n.split(' ').some((w) => w.startsWith(p)))) pontos = 60;
+    else if (termo.length >= 3 && n.includes(termo)) pontos = 40;
+    if (!pontos && dig.length >= 4 && [pessoa.telefone, pessoa.telefone2].some((t) => String(t || '').replace(/\D/g, '').includes(dig))) pontos = 50;
+    if (!pontos && mail.includes('@') === false && mail.length >= 4 && String(pessoa.email || '').toLowerCase().includes(mail)) pontos = 30;
+    if (!pontos && mail.includes('@') && String(pessoa.email || '').toLowerCase().startsWith(mail)) pontos = 50;
+    if (!pontos) continue;
+    if (estado.noRol) pontos += 5;
+    achados.push({ pontos, ...resumo({ pessoa, estado }) });
+  }
+  achados.sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt-BR'));
+  res.json(achados.slice(0, limite));
+});
+
 membros.post('/', (req, res) => {
   const pessoa = validarPessoa(req.body.pessoa || {});
   // Só o cadastro, sem recepção (frequentador, familiar, criança ainda não batizada…).
@@ -143,10 +175,22 @@ membros.get('/:id', (req, res) => {
   const retificados = new Set(eventos.filter((e) => e.retifica_id).map((e) => e.retifica_id));
   const validos = new Set(eventosValidos(eventos).map((e) => e.id));
   const familia = familiaDe(db(), id);
+  const funcoesIgreja = funcoesDaPessoa(id);
+  const documentosEmitidos = db().prepare('SELECT id, tipo, numero, ano, titulo, emitido_em, cancelado_em FROM documentos WHERE pessoa_id = ? ORDER BY emitido_em DESC').all(id);
+  // Em que ata do Conselho cada movimentação foi registrada.
+  const atasDe = new Map(
+    db()
+      .prepare(`SELECT am.movimentacao_id, a.id, a.numero, a.data, a.status, l.tipo AS livro FROM ata_movimentacoes am JOIN atas a ON a.id = am.ata_id JOIN livros_atas l ON l.id = a.livro_id
+                JOIN movimentacoes m ON m.id = am.movimentacao_id WHERE m.pessoa_id = ?`)
+      .all(id)
+      .map((r) => [r.movimentacao_id, { id: r.id, numero: r.numero, data: r.data, status: r.status, livro: r.livro }]),
+  );
 
   res.json({
     pessoa: { ...pessoa, cadastro_aberto: !!pessoa.cadastro_aberto },
     familia,
+    funcoesIgreja,
+    documentos: documentosEmitidos,
     estado: { ...estado, situacaoRotulo: SITUACOES[estado.situacao]?.rotulo },
     elegibilidadeOficial: pessoa.genero === 'M' && estado.noRol ? elegibilidadeOficial(pessoa, estado, cfg()) : null,
     eventos: eventos.map((e) => ({
@@ -156,6 +200,7 @@ membros.get('/:id', (req, res) => {
       base: TIPOS[e.tipo]?.base,
       retificado: retificados.has(e.id),
       efetivo: validos.has(e.id),
+      ata: atasDe.get(e.id) ?? null,
     })),
     permitidos: tiposPermitidos(estado, pessoa, ativo),
     oficios,

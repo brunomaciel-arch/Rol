@@ -1,6 +1,6 @@
 {
   "name": "rol",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Rol — secretaria da igreja local da Igreja Presbiteriana do Brasil: rol de membros, governo, assembleias e área pastoral. Aplicativo de desktop local-first, fundamentado no Manual Presbiteriano.",
   "type": "module",
@@ -11,15 +11,17 @@
     "dev": "node scripts/dev.mjs",
     "start": "vite build && electron .",
     "build": "vite build",
-    "dist:win": "vite build && electron-builder --win",
-    "dist:linux": "vite build && electron-builder --linux",
+    "dist:win": "vite build && electron-builder --win --publish never",
+    "dist:linux": "vite build && electron-builder --linux --publish never",
     "seed": "node scripts/seed.mjs",
     "test": "node scripts/test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "express": "^5.1.0",
-    "light-my-request": "^6.8.1"
+    "light-my-request": "^6.8.1",
+    "read-excel-file": "^9.3.25"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.2.5",
@@ -93,15 +95,33 @@
     },
     "linux": {
       "target": [
-        "AppImage"
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "category": "Office",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "synopsis": "Rol de membros da igreja local (IPB)",
+      "maintainer": "SDG",
+      "artifactName": "${productName}-${version}-linux.${ext}",
+      "syncDesktopName": true
     },
     "electronLanguages": [
       "pt-BR",
       "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "brunomaciel-arch",
+        "repo": "Rol",
+        "releaseType": "release"
+      }
     ]
   },
-  "productName": "Rol"
+  "productName": "Rol",
+  "desktopName": "rol.desktop"
 }

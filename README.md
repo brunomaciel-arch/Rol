@@ -1,12 +1,20 @@
 # Rol
 
-**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, assembleias, aniversários e área pastoral, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
+**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários e área pastoral, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
 **Offline-first e local-first.** É um programa Electron sem servidor e sem rede: nenhuma porta é aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só podem ser acessados **no computador onde ela está registrada, com a senha da igreja**, ou levados por backup/exportação.
 
 ## Usar
 
-- **Download:** na página *Releases* do repositório no GitHub, baixe `Rol-<versão>-instalador.exe` (instala com atalhos na área de trabalho e no menu Iniciar) ou `Rol-<versão>-portatil.exe` (um único arquivo, roda sem instalar).
+- **Download:** na página *Releases* do repositório no GitHub:
+  - Windows: `Rol-<versão>-instalador.exe` (instala com atalhos; **atualiza sozinho**) ou `Rol-<versão>-portatil.exe` (um único arquivo, roda sem instalar; avisa quando há versão nova);
+  - Linux: `Rol-<versão>-linux.AppImage` — dê permissão de execução (`chmod +x`) e abra; **atualiza sozinho**. Requer FUSE (na maioria das distribuições já vem; no Ubuntu 22.04+ instale `libfuse2`).
+- **Gerar você mesmo:** `npm install` e depois `npm run dist:win` (no Windows) ou `npm run dist:linux` (no Linux); os arquivos saem em `release/`.
+- **Gerar pelo GitHub:** cada tag `v*` enviada ao GitHub dispara o build de Windows e Linux e publica tudo numa Release — veja [GUIA-GITHUB.md](GUIA-GITHUB.md).
+
+## Atualização automática
+
+O instalador do Windows e o AppImage do Linux procuram versão nova ao abrir (alguns segundos depois), baixam em segundo plano e mostram o aviso **Reiniciar e atualizar**; o arquivo baixado é conferido pelo resumo SHA-512 publicado na Release. A versão portátil só avisa e abre a página de download. A verificação consulta apenas a página de versões do Rol no GitHub — **nenhum dado de igreja sai do computador** — e pode ser desligada em **Configurações → Atualizações**. Para funcionar, o repositório precisa ser **público**.
 
 O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o programa não tem assinatura digital paga: clique em **Mais informações → Executar assim mesmo**.
 
@@ -18,10 +26,16 @@ O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o p
 - **Arquivo cifrado:** cada igreja é um arquivo `.sipb` com o banco inteiro cifrado (AES-256-GCM; chave derivada da senha por scrypt). Ao abrir a igreja, o banco é decifrado **somente na memória**; cada alteração é gravada de volta, cifrada. Nenhum dado de membro fica em claro no disco. Qualquer adulteração do arquivo é detectada.
 - **Abrir a igreja exige a senha.** A tela inicial mostra apenas nome, cidade, presbitério e quantidade de membros.
 - **Exportar todos os dados exige a senha.** Formatos: *backup protegido* (`.sipb`, só abre com a senha) ou, para levar a outro sistema, *dados abertos* (`.json`/`.db`, sem proteção — o aplicativo avisa).
-- **Recuperação:** com a igreja aberta, **Configurações → Senha da igreja → Revelar senha**. Se a senha for perdida e ninguém estiver com a igreja aberta, **não há como recuperar os dados** — é o preço de a proteção ser real.
-- **Cópias automáticas:** uma por dia ao abrir a igreja, cifradas, em `dados/backups` (as 20 mais recentes).
+- **Chave de recuperação:** junto com a senha, cada igreja recebe uma segunda chave (`XXXX-…`, 8 grupos), para guardar **separada** da senha (por exemplo, com o presidente do Conselho). Na tela inicial, **Esqueci a senha** aceita essa chave: a igreja abre e a senha é mostrada. Tecnicamente, uma chave aleatória cifra os dados, e ela fica guardada no arquivo em dois "cofres" — um aberto pela senha, outro pela chave de recuperação. Pode ser gerada de novo em **Configurações → Chave de recuperação** (igrejas criadas antes da 1.1 começam sem ela; o Painel avisa).
+- **Revelar a senha:** com a igreja aberta, **Configurações → Senha da igreja → Revelar senha**. Sem senha, sem chave de recuperação e sem ninguém com a igreja aberta, **não há como recuperar os dados** — é o preço de a proteção ser real.
+- **Cópias automáticas:** uma por dia ao abrir a igreja, cifradas, em `dados/backups` (as 20 mais recentes), e uma antes de cada importação de planilha e de cada restauração.
+- **Segunda pasta de backup:** em **Configurações → Segunda pasta de backup**, escolha um pendrive, HD externo ou pasta sincronizada (OneDrive, Google Drive, Dropbox). O Rol copia a igreja para lá ao abri-la (se a última cópia tiver mais de 20 horas) e ao fechá-la ou sair do programa, quando houve alterações; mantém as 10 cópias mais recentes. As cópias são o arquivo cifrado — só abrem com a senha ou a chave de recuperação. O Painel avisa se a pasta não estiver configurada, disponível ou em dia.
 - **Igrejas de versões anteriores** (arquivos `.db` sem senha) aparecem na tela inicial como "Sem senha"; ao abrir, recebem uma senha, e o banco e as cópias antigas dela são cifrados (as versões em claro são apagadas).
-- **Importar:** um `.sipb` pede a senha daquele arquivo, que continua valendo; um `.json`/`.db` vira uma igreja nova com senha nova.
+- **Importar:** um `.sipb` pede a senha (ou a chave de recuperação) daquele arquivo, que continuam valendo; um `.json`/`.db` vira uma igreja nova com senha e chave novas.
+
+## Registro de erros
+
+Quando algo dá errado, o Rol anota no arquivo `rol.log` da pasta do aplicativo (`…/Rol/logs`, **fora** da pasta de dados): versão, sistema, mensagem técnica e a tela ou rota em que ocorreu (com números trocados por `:id`). Nomes, endereços e corpos de pedidos não são gravados, e e-mails, CPFs e telefones são mascarados por segurança. Até 1 MB, com 3 arquivos anteriores. Ver, salvar cópia, abrir a pasta ou limpar: **Configurações → Registro de erros** ou menu **Ajuda → Abrir registro de erros**.
 
 ## Desenvolver
 
@@ -39,10 +53,10 @@ No `npm run dev` não há servidor web: o Vite só recompila a interface em `dis
 | `npm run dev` | aplicativo em modo de desenvolvimento |
 | `npm start` | compila a interface e abre o aplicativo como ficará empacotado |
 | `npm run seed` | cria a igreja **de demonstração** (dados fictícios) na pasta de dados do aplicativo e mostra a senha dela (anotada também em `SENHA-DEMONSTRACAO.txt` na pasta de dados) |
-| `npm test` | testes (regras constitucionais, família, formulário cifrado, fila e pasta de dados) — rodam com o Node do Electron |
+| `npm test` | testes (regras constitucionais, família, formulário cifrado, fila, pasta de dados, chave de recuperação, segunda pasta, importação, cartas, atas, funções, busca e registro) — rodam com o Node do Electron |
 | `npm run typecheck` | verificação de tipos da interface |
 | `npm run dist:win` | gera instalador e `.exe` portátil para Windows (rodar no Windows) |
-| `npm run dist:linux` | gera AppImage para Linux |
+| `npm run dist:linux` | gera AppImage para Linux (com `latest-linux.yml` para a atualização automática) |
 
 Em Linux, se o Electron reclamar de *sandbox* (por exemplo, como root), use `npm run dev -- --no-sandbox`.
 
@@ -68,20 +82,26 @@ dados/
 └── perfil-ativo.txt
 ```
 
-Em **Configurações e backup**: backup protegido (`.sipb`), exportação aberta (`.json`/`.db`), cópia local imediata e restauração a partir de qualquer desses formatos — sempre precedida de uma cópia cifrada do estado atual. A senha da igreja não muda numa restauração.
+Em **Configurações e backup**: chave de recuperação, segunda pasta de backup, backup protegido (`.sipb`), exportação aberta (`.json`/`.db`), cópia local imediata e restauração a partir de qualquer desses formatos — sempre precedida de uma cópia cifrada do estado atual. A senha da igreja não muda numa restauração.
 
 ## Estrutura
 
 ```
-electron/main.js           janela, protocolo interno app:// e canais IPC (dados, exportar, salvar, importar pasta)
+electron/main.js           janela, protocolo interno app:// e canais IPC (dados, exportar, salvar, PDF, registro, atualização)
+electron/atualizacao.js    atualização automática pelas Releases do GitHub (electron-updater; aviso na versão portátil)
+electron/preferencias.js   preferências do programa (não de igreja): procurar atualizações ao abrir
 electron/preload.cjs       ponte mínima entre a janela e o processo principal
 scripts/dev.mjs            npm run dev: compilação contínua da interface + Electron (sem servidor)
 scripts/seed.mjs           npm run seed (roda com o Node embutido no Electron)
 build/icon.svg|png|ico     marca do Rol (cruz sob arco ogival, sobre as linhas do rol) e ícones
-.github/workflows/         release.yml: gera os .exe no GitHub a cada tag v*
+.github/workflows/         release.yml: gera os .exe e o AppImage no GitHub a cada tag v* e publica a Release
 server/
 ├── app.js                 núcleo de dados: as rotas são atendidas em memória, sem rede
-├── cripto.js              senha da igreja e cifra dos arquivos (.sipb)
+├── cripto.js              senha, chave de recuperação e cifra dos arquivos (.sipb v2, com cofres)
+├── protecao.js            segunda pasta de backup (pendrive, HD externo, pasta sincronizada)
+├── registro.js            registro de erros local (rol.log), sem dados de membros
+├── importacao.js          importação de planilhas (.xlsx/.csv): colunas, conversões, duplicados, família
+├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── caminho-dados.js       pasta de dados do aplicativo (AppData etc.)
 ├── db.js                  node:sqlite em memória, abrir/gravar cifrado, igrejas, transações
 ├── schema.sql             esquema (com gatilhos de imutabilidade)
@@ -96,15 +116,55 @@ server/
 │   ├── assembleia.js      votantes, impedidos, elegíveis, quórum e maioria
 │   ├── pastoral.js        atribuições do ministro, tipos de ato, férias e licenças
 │   └── datas.js
-└── rotas/                 membros, movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros
+└── rotas/                 membros (e busca), movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros,
+                           importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
-├── paginas/               Inicio (igrejas), Painel, Rol, Ficha, Cadastros, Movimentacoes, Governo, Pastoral, Aniversarios, Assembleias, Configuracoes
-├── components/            ui.tsx (primitivas), Marca, Layout, FormMembro, FamiliaEditor, Movimentar
-└── lib/                   api, contexto (dados/toasts), tipos, formato
+├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
+│                          Documentos, Funcoes, Pastoral, Aniversarios, Assembleias, Configuracoes, Imprimir (papel A4 / PDF)
+├── components/            ui.tsx (primitivas), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
+│                          EmitirDocumento, EditorModelos, Protecao, AvisoProtecao, AvisoAtualizacao, Falha
+└── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas)
 tests/regras.test.js       19 cenários (rol, governo, assembleia, pastoral, senha e cifra)
 tests/cadastros.test.js    5 cenários (família por vínculo, cadastro em aberto, formulário cifrado, fila)
 tests/sistema.test.js      2 cenários (migração da pasta de dados)
+tests/recursos.test.js     9 cenários (recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
 ```
+
+## Busca de membros
+
+**Ctrl+K** (ou **Buscar membro** na barra lateral) abre a busca em qualquer tela; o Painel também tem o campo de busca. Procura em todo o cadastro — rol, ex-membros e não membros — por nome (sem acentos, por início de palavra: "lu per" acha "Ana Lúcia Pereira"), telefone ou e-mail. Setas escolhem, Enter abre a ficha.
+
+## Importar membros de planilha
+
+**Rol de membros → Importar** (ou **Configurações → Importar planilha**). Aceita Excel `.xlsx` e CSV (separado por `;`, `,` ou tabulação, em UTF-8 ou no padrão do Excel brasileiro).
+
+1. **Arquivo:** o Rol encontra a linha de títulos (mesmo que não seja a primeira) e a aba da planilha.
+2. **Colunas:** cada coluna é associada a um campo (Nome, Nascimento, Sexo, Estado civil, Cônjuge, Pai, Mãe, Telefone, E-mail, Endereço, Batismo, Profissão de fé, Situação, Data e Forma de recepção, Igreja de origem, Congregação, Observações), com sugestão automática pelos títulos. Opções: situação quando a planilha não informa (automática pela idade e pela profissão de fé), data de recepção padrão e o que fazer com possíveis duplicados (pular, completar o cadastro existente só nos campos vazios, importar mesmo assim).
+3. **Prévia:** cada linha mostra como entrará, com avisos (data não reconhecida, e-mail inválido, forma de recepção incompatível…), erros e possíveis duplicados — no banco e na própria planilha.
+4. **Importar:** uma cópia de segurança é feita antes; cônjuge, pai e mãe são ligados pelo nome quando houver uma só pessoa com aquele nome.
+
+Quem não tem forma de recepção conhecida entra como **Transcrição do rol anterior** (comungante ou não comungante): fica registrado no histórico, mas não conta como recepção nas estatísticas do ano.
+
+## Livro de atas do Conselho
+
+Segue o **Regulamento para Confecção de Atas dos Concílios da IPB** (Manual Presbiteriano):
+
+- **Livros** de 50 a 100 folhas, com **termo de abertura e de encerramento** (art. 3º); um livro aberto por vez; **livro próprio para assuntos disciplinares** (art. 12 §4º). Para continuar livros em papel, informe o número do livro e da próxima ata.
+- **Ata como dados**: reunião (ordinária/extraordinária, data, horas, local), presidente e secretário (efetivo, *ad hoc* ou Presidente-Secretário — art. 16), presenças tiradas do Conselho em exercício na data, ausências com justificativa, quórum (EST art. 32), oração inicial e final, leitura e aprovação da ata anterior, e os assuntos em **ASSUNTOS INTERNOS / EXTERNOS** (art. 18).
+- **Sugestões do período**: as movimentações de membros (com a redação da CI: "Examinou… e recebeu por profissão de fé…", "Concedeu carta de transferência…") e o **relatório de atos pastorais** (Santa Ceia, batismos, casamentos…) desde a última ata entram com um clique; as movimentações ficam ligadas à ata e aparecem na ficha do membro.
+- **Texto gerado** pelo modelo (o padrão, ou um da igreja): parágrafo único, justificado, com as **notas de rodapé obrigatórias** (art. 6º §9º — número, data e hora de início; presentes e ausentes; ata anterior; cada assunto; término). O texto pode ser ajustado à mão.
+- **Lavrar**: o Rol mede quantas folhas a ata ocupa (A4, Times 12, margens de 3 cm), numera as folhas em sequência no canto superior direito, preenche com hífens as linhas que sobram depois da assinatura do secretário (art. 6º §7º) e torna a ata **imutável** — nem a API nem o banco aceitam alteração (art. 13). Correções, só por **auto de correção, emenda ou acréscimo** (art. 15), lavrado em seguida no livro.
+- **Imprimir / PDF**: cada ata, os termos ou o livro inteiro.
+
+## Cartas e certidões
+
+**Cartas e certidões** (ou o botão na ficha do membro): carta de transferência, certidão de batismo, certidão de profissão de fé, declaração de membro e carta de recomendação. O texto vem preenchido com os dados da ficha (filiação, datas, forma de recepção) e pode ser ajustado; campos que faltam aparecem como `____` e impedem a emissão. Numeração anual por tipo (ex.: **CT nº 003/2026**), com cabeçalho da igreja, local e data por extenso e assinaturas do presidente e do secretário do Conselho. A **carta de transferência** pode registrar a carta expedida nas movimentações (também para os filhos menores que a acompanham — CI art. 17 b); a pessoa continua no rol até a confirmação da igreja de destino. Documento emitido não se apaga: pode ser **cancelado** com motivo, e o número não é reutilizado.
+
+**Modelos de texto** (em Cartas e certidões e em Atas): os padrões do Rol não se editam — duplique e ajuste; marque o seu como padrão. Campos entre chaves duplas (`{{nome}}`, `{{data_admissao}}`…) são preenchidos na emissão; a lista aparece ao lado do editor.
+
+## Funções da igreja
+
+**Funções da igreja** reúne **sociedades internas** (UCP, UPA, UMP, SAF, UPH — criadas com um clique), **Escola Dominical**, departamentos, ministérios e comissões. Para cada grupo: diretoria e cargos com mandato (o fim é calculado pela duração padrão do grupo; avisa quando está para vencer), participantes, histórico, e **sugestões** de quem cabe no perfil (faixa etária e gênero). As faixas etárias e mandatos das sociedades são sugestões editáveis — confira o Manual Unificado das Sociedades Internas. As funções aparecem na ficha do membro.
 
 ## Família e cadastros em aberto
 

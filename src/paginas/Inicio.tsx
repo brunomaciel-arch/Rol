@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Upload, MapPin, Users, Trash2, ArrowRight, HardDrive, Church, Loader2, Lock, LockOpen } from 'lucide-react';
 import { api, ApiErro, ehArquivoProtegido } from '../lib/api';
-import { PedirSenha, SenhaGerada } from '../components/Senha';
+import { PedirSenha, SenhaGerada, type MotivoSenha } from '../components/Senha';
 import { useApp, useToast } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
 import { Botao, Campo, Dialogo, Entrada, Selo, cx } from '../components/ui';
@@ -41,7 +41,7 @@ export function Inicio() {
   const [remover, setRemover] = useState<Perfil | null>(null);
   const [pedirSenha, setPedirSenha] = useState<Perfil | null>(null);
   const [arquivoProtegido, setArquivoProtegido] = useState<File | null>(null);
-  const [senhaGerada, setSenhaGerada] = useState<{ senha: string; nome: string; motivo: 'criada' | 'protegida' | 'importada' } | null>(null);
+  const [senhaGerada, setSenhaGerada] = useState<{ senha: string; recuperacao?: string | null; nome: string; motivo: MotivoSenha } | null>(null);
   const [confirmacao, setConfirmacao] = useState('');
   const arquivo = useRef<HTMLInputElement>(null);
 
@@ -70,8 +70,8 @@ export function Inicio() {
     // Igreja de versão anterior, sem senha: é protegida agora, e a senha nova é mostrada.
     setAbrindo(p.id);
     try {
-      const r = await api.post<{ senhaNova: string }>('/sistema/perfis/ativar', { id: p.id });
-      setSenhaGerada({ senha: r.senhaNova, nome: p.nome, motivo: 'protegida' });
+      const r = await api.post<{ senhaNova: string; recuperacaoNova?: string }>('/sistema/perfis/ativar', { id: p.id });
+      setSenhaGerada({ senha: r.senhaNova, recuperacao: r.recuperacaoNova, nome: p.nome, motivo: 'protegida' });
     } catch (e) {
       toast('erro', (e as ApiErro).message);
     } finally {
@@ -80,15 +80,18 @@ export function Inicio() {
   };
 
   const abrirComSenha = async (senha: string) => {
-    await api.post('/sistema/perfis/ativar', { id: pedirSenha!.id, senha });
+    const r = await api.post<{ via?: string; senha?: string }>('/sistema/perfis/ativar', { id: pedirSenha!.id, senha });
+    const nome = pedirSenha!.nome;
     setPedirSenha(null);
-    entrar();
+    // Aberta pela chave de recuperação: mostra a senha antes de entrar.
+    if (r.via === 'recuperacao' && r.senha) setSenhaGerada({ senha: r.senha, nome, motivo: 'recuperada' });
+    else entrar();
   };
 
   const criar = async () => {
     try {
-      const r = await api.post<{ senha: string; nome: string }>('/sistema/perfis', form);
-      setSenhaGerada({ senha: r.senha, nome: r.nome, motivo: 'criada' });
+      const r = await api.post<{ senha: string; recuperacao?: string; nome: string }>('/sistema/perfis', form);
+      setSenhaGerada({ senha: r.senha, recuperacao: r.recuperacao, nome: r.nome, motivo: 'criada' });
     } catch (e) {
       toast('erro', (e as ApiErro).message);
     }
@@ -101,8 +104,8 @@ export function Inicio() {
     }
     setAbrindo('importando');
     try {
-      const r = await api.post<{ nome: string; senha: string }>('/sistema/perfis/importar', f);
-      setSenhaGerada({ senha: r.senha, nome: r.nome, motivo: 'importada' });
+      const r = await api.post<{ nome: string; senha: string; recuperacao?: string }>('/sistema/perfis/importar', f);
+      setSenhaGerada({ senha: r.senha, recuperacao: r.recuperacao, nome: r.nome, motivo: 'importada' });
     } catch (e) {
       toast('erro', (e as ApiErro).message);
     } finally {
@@ -111,8 +114,12 @@ export function Inicio() {
   };
 
   const importarProtegido = async (senha: string) => {
-    const r = await api.post<{ nome: string }>('/sistema/perfis/importar', arquivoProtegido!, { 'x-senha': senha });
+    const r = await api.post<{ nome: string; via?: string; senha?: string }>('/sistema/perfis/importar', arquivoProtegido!, { 'x-senha': senha });
     setArquivoProtegido(null);
+    if (r.via === 'recuperacao' && r.senha) {
+      setSenhaGerada({ senha: r.senha, nome: r.nome, motivo: 'recuperada' });
+      return;
+    }
     toast('ok', `“${r.nome}” importada. A senha continua a mesma do backup.`);
     entrar();
   };
@@ -266,6 +273,7 @@ export function Inicio() {
         titulo="Abrir igreja"
         subtitulo={pedirSenha?.nome}
         acao="Abrir"
+        permiteRecuperacao
         aoFechar={() => setPedirSenha(null)}
         aoConfirmar={abrirComSenha}
       />
@@ -275,6 +283,7 @@ export function Inicio() {
         titulo="Importar backup protegido"
         subtitulo={arquivoProtegido?.name}
         acao="Importar"
+        permiteRecuperacao
         aoFechar={() => setArquivoProtegido(null)}
         aoConfirmar={importarProtegido}
       >
@@ -283,6 +292,7 @@ export function Inicio() {
 
       <SenhaGerada
         senha={senhaGerada?.senha ?? null}
+        recuperacao={senhaGerada?.recuperacao}
         igreja={senhaGerada?.nome ?? ''}
         motivo={senhaGerada?.motivo ?? 'criada'}
         aoContinuar={() => {

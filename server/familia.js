@@ -178,7 +178,10 @@ export function normalizarNome(n) {
 const digitos = (t) => String(t || '').replace(/\D/g, '').slice(-8);
 
 /** Pessoas já cadastradas parecidas com os dados informados (nome, nascimento, telefone, e-mail). */
-export function candidatos(c, dados, limite = 3) {
+/** Lista enxuta de pessoas para comparar muitos cadastros de uma vez (importação). */
+export const pessoasParaComparar = (c) => c.prepare('SELECT id, nome, nascimento, genero, telefone, telefone2, email, cadastro_aberto FROM pessoas').all();
+
+export function candidatos(c, dados, limite = 3, pessoas = null) {
   const alvo = normalizarNome(dados.nome);
   if (!alvo) return [];
   const partes = alvo.split(' ');
@@ -187,7 +190,7 @@ export function candidatos(c, dados, limite = 3) {
   const tel = digitos(dados.telefone);
   const email = String(dados.email || '').toLowerCase();
   const lista = [];
-  for (const p of c.prepare('SELECT id, nome, nascimento, genero, telefone, telefone2, email, cadastro_aberto FROM pessoas').all()) {
+  for (const p of pessoas ?? pessoasParaComparar(c)) {
     const n = normalizarNome(p.nome);
     const pp = n.split(' ');
     let pontos = 0;

@@ -15,7 +15,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { derivarEstado } from './regras/situacao.js';
 import { pastaDadosPadrao } from './caminho-dados.js';
-import { gerarSenha, formatarSenha, derivarChave, novoSal, cifrar, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario } from './cripto.js';
+import {
+  gerarSenha, formatarSenha, cifrarV2, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario,
+  novaSessao, comRecuperacao, temRecuperacao, gerarChaveRecuperacao,
+} from './cripto.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const RAIZ = path.resolve(__dirname, '..');
@@ -29,8 +32,7 @@ export const EXT = '.sipb';
 
 let conexao = null;
 let perfilAtivo = null;
-let chave = null;
-let sal = null;
+let sessao = null; // { chaveDados, cofres } — chave do banco aberto; nunca vai para o disco em claro
 
 export function iniciar() {
   for (const d of [DIR_DADOS, DIR_PERFIS, DIR_BACKUPS]) fs.mkdirSync(d, { recursive: true });
@@ -146,6 +148,16 @@ function bancoEmMemoria(imagem = null) {
   return c;
 }
 
+/** Lê a senha guardada dentro de uma imagem (aberta pela chave de recuperação). */
+export function senhaDaImagem(imagem) {
+  const t = bancoEmMemoria(imagem);
+  try {
+    return t.prepare("SELECT valor FROM meta WHERE chave = 'senha'").get()?.valor ?? null;
+  } finally {
+    t.close();
+  }
+}
+
 /** Imagem SQLite de um arquivo .db sem proteção (versões anteriores / exportação aberta). */
 export function imagemDeArquivoDb(arquivo) {
   const t = new DatabaseSync(arquivo, { readOnly: true });
@@ -223,33 +235,36 @@ export function persistir() {
   if (!conexao) return;
   const destino = arquivoProtegido(perfilAtivo);
   const tmp = `${destino}.tmp`;
-  fs.writeFileSync(tmp, cifrar(Buffer.from(conexao.serialize()), chave, sal));
+  fs.writeFileSync(tmp, cifrarV2(Buffer.from(conexao.serialize()), sessao));
   fs.renameSync(tmp, destino);
   fs.writeFileSync(arquivoInfo(perfilAtivo), JSON.stringify(resumoDe(conexao), null, 2));
 }
 
-function assumir(id, c, k, s) {
+function assumir(id, c, novaSes) {
   fecharConexao();
   conexao = c;
   perfilAtivo = id;
-  chave = k;
-  sal = s;
+  sessao = novaSes;
   definirMeta(conexao, 'ultimo_acesso', new Date().toISOString());
   persistir();
   fs.writeFileSync(ARQ_ULTIMO, id);
   return id;
 }
 
-/** Abre uma igreja protegida com a senha. */
-export function abrirPerfil(id, senha) {
+/**
+ * Abre uma igreja protegida com a senha ou com a chave de recuperação.
+ * Retorna { id, via } — via 'recuperacao' indica que a senha foi esquecida (a tela a revela).
+ */
+export function abrirPerfil(id, segredo) {
   const arq = arquivoProtegido(id);
   if (!fs.existsSync(arq)) throw erro(404, 'Igreja não encontrada.');
-  const { dados, chave: k, sal: s } = abrirComSenha(fs.readFileSync(arq), senha);
-  return assumir(id, bancoEmMemoria(dados), k, s);
+  const { dados, sessao: ses, via } = abrirComSenha(fs.readFileSync(arq), segredo);
+  assumir(id, bancoEmMemoria(dados), ses);
+  return { id, via };
 }
 
 /** Cria uma igreja (vazia ou a partir de uma imagem SQLite) com senha nova. Retorna { id, senha }. */
-export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = null) {
+export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = null, sessaoExistente = null) {
   const c = bancoEmMemoria(imagem);
   if (!imagem) {
     c.prepare('UPDATE igreja SET nome = :nome, cidade = :cidade, uf = :uf, presbiterio = :presbiterio, sinodo = :sinodo WHERE id = 1').run({
@@ -263,10 +278,16 @@ export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = nu
   const nomeFinal = c.prepare('SELECT nome FROM igreja WHERE id = 1').get()?.nome || nome || 'Igreja';
   const senha = senhaExistente ? formatarSenha(senhaExistente) : gerarSenha();
   definirMeta(c, 'senha', senha);
-  const s = novoSal();
   const id = idLivre(nomeFinal);
-  assumir(id, c, derivarChave(senha, s), s);
-  return { id, senha, nome: nomeFinal };
+  // Arquivo protegido importado: mantém os cofres (senha e chave de recuperação) do arquivo.
+  if (sessaoExistente) {
+    assumir(id, c, sessaoExistente);
+    return { id, senha, recuperacao: null, nome: nomeFinal };
+  }
+  const recuperacao = gerarChaveRecuperacao();
+  definirMeta(c, 'recuperacao_em', new Date().toISOString());
+  assumir(id, c, comRecuperacao(novaSessao(senha), recuperacao));
+  return { id, senha, recuperacao, nome: nomeFinal };
 }
 
 /**
@@ -279,22 +300,22 @@ export function protegerLegado(id) {
   const c = bancoEmMemoria(imagemDeArquivoDb(arq));
   const senha = gerarSenha();
   definirMeta(c, 'senha', senha);
-  const s = novoSal();
-  const k = derivarChave(senha, s);
-  assumir(id, c, k, s);
+  const recuperacao = gerarChaveRecuperacao();
+  definirMeta(c, 'recuperacao_em', new Date().toISOString());
+  assumir(id, c, comRecuperacao(novaSessao(senha), recuperacao));
   // Cópias de backup antigas, sem proteção, passam a ser cifradas com a mesma senha.
   for (const f of fs.readdirSync(DIR_BACKUPS)) {
     if (!f.startsWith(`${id}__`) || !f.endsWith('.db')) continue;
     const origem = path.join(DIR_BACKUPS, f);
     try {
-      fs.writeFileSync(origem.replace(/\.db$/, EXT), cifrar(imagemDeArquivoDb(origem), k, s));
+      fs.writeFileSync(origem.replace(/\.db$/, EXT), cifrarV2(imagemDeArquivoDb(origem), sessao));
     } catch {
       /* cópia ilegível: removida abaixo do mesmo jeito para não deixar dados em claro */
     }
     for (const suf of ['', '-wal', '-shm']) fs.rmSync(origem + suf, { force: true });
   }
   for (const suf of ['', '-wal', '-shm']) fs.rmSync(arq + suf, { force: true });
-  return senha;
+  return { senha, recuperacao };
 }
 
 /** Substitui o conteúdo da igreja aberta por outra imagem, mantendo a senha atual. */
@@ -317,9 +338,24 @@ export function conferirSenha(senha) {
   if (!atual || !senhasIguais(senha, atual)) throw erro(401, 'Senha incorreta.', { codigo: 'SENHA_INCORRETA' });
 }
 
-/** Cópia cifrada do estado atual (mesma senha). */
+/** Cópia cifrada do estado atual (mesma senha e mesma chave de recuperação). */
 export function imagemCifrada() {
-  return cifrar(Buffer.from(db().serialize()), chave, sal);
+  return cifrarV2(Buffer.from(db().serialize()), sessao);
+}
+
+/** Gera (ou troca) a chave de recuperação da igreja aberta. A chave só é mostrada uma vez. */
+export function gerarRecuperacao() {
+  db();
+  const chaveRec = gerarChaveRecuperacao();
+  sessao = comRecuperacao(sessao, chaveRec);
+  definirMeta(conexao, 'recuperacao_em', new Date().toISOString());
+  persistir();
+  return chaveRec;
+}
+
+export function statusRecuperacao() {
+  db();
+  return { ativa: temRecuperacao(sessao), em: conexao.prepare("SELECT valor FROM meta WHERE chave = 'recuperacao_em'").get()?.valor ?? null };
 }
 
 /** Imagem SQLite em claro do estado atual — só para exportação autorizada com senha. */
@@ -336,8 +372,7 @@ export function fecharConexao() {
     } finally {
       conexao.close();
       conexao = null;
-      chave = null;
-      sal = null;
+      sessao = null;
     }
   }
 }

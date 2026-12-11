@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus, Undo2, Phone, Mail, MapPin, Droplets, Users, Landmark, CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileDown, Heart } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Undo2, Phone, Mail, MapPin, Droplets, Users, Landmark, CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileDown, Heart, FileText, Network, ScrollText } from 'lucide-react';
 import { api, ApiErro } from '../lib/api';
 import { useDados, useToast } from '../lib/contexto';
 import type { Evento, FichaMembro, Familiar } from '../lib/tipos';
@@ -9,6 +9,7 @@ import { AreaTexto, Avatar, Barra, Botao, Campo, Cartao, Carregando, Dialogo, Fa
 import { FormMembro } from '../components/FormMembro';
 import { Movimentar } from '../components/Movimentar';
 import { CuidadoPastoral } from './Pastoral';
+import { EmitirDocumento } from '../components/EmitirDocumento';
 
 const ESTADO_CIVIL: Record<string, string> = {
   solteiro: 'Solteiro(a)',
@@ -35,7 +36,9 @@ export function Ficha() {
   const [editar, setEditar] = useState(false);
   const [mover, setMover] = useState(false);
   const [retificar, setRetificar] = useState<Evento | null>(null);
+  const [emitir, setEmitir] = useState(false);
   const toast = useToast();
+  const alvoDoc = useMemo(() => (f ? { id: f.pessoa.id, nome: f.pessoa.nome } : null), [f]);
 
   const gerarFormulario = async () => {
     try {
@@ -75,6 +78,7 @@ export function Ficha() {
         </div>
         <div className="flex gap-2">
           <Botao onClick={() => setEditar(true)}><Pencil className="size-4" /> Editar dados</Botao>
+          <Botao onClick={() => setEmitir(true)}><FileText className="size-4" /> Carta ou certidão</Botao>
           <Botao variante="primario" onClick={() => setMover(true)}><Plus className="size-4" /> Movimentação</Botao>
         </div>
       </div>
@@ -164,6 +168,32 @@ export function Ficha() {
 
           <CuidadoPastoral pessoaId={p.id} />
 
+          {!!f.funcoesIgreja?.length && (
+            <Cartao titulo={<span className="flex items-center gap-2"><Network className="size-4 text-ouro-500" /> Funções na igreja</span>} acao={<Link to="/funcoes" className="text-xs text-ouro-400">Funções</Link>}>
+              <ul className="space-y-2">
+                {f.funcoesIgreja.map((x) => (
+                  <li key={x.id} className={cx('flex items-center justify-between gap-3 text-sm', !x.ativa && 'opacity-50')}>
+                    <span className="text-chumbo-200">{x.funcao} <span className="text-chumbo-500">·</span> {x.sigla ?? x.grupo}</span>
+                    <span className="text-[11px] text-chumbo-500">{x.inicio ? dataBR(x.inicio) : ''}{x.fim ? ` – ${dataBR(x.fim)}` : x.inicio ? ' – atual' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </Cartao>
+          )}
+
+          {!!f.documentos?.length && (
+            <Cartao titulo={<span className="flex items-center gap-2"><FileText className="size-4 text-ouro-500" /> Cartas e certidões</span>}>
+              <ul className="space-y-1.5">
+                {f.documentos.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-3 text-sm">
+                    <Link to={`/imprimir/documento/${d.id}`} className={cx('text-chumbo-200 hover:text-ouro-300', d.cancelado_em && 'line-through opacity-60')}>{d.titulo.charAt(0) + d.titulo.slice(1).toLowerCase()} nº {String(d.numero).padStart(3, '0')}/{d.ano}</Link>
+                    <span className="text-[11px] text-chumbo-500">{dataBR(d.emitido_em)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Cartao>
+          )}
+
           {f.oficios.length > 0 && (
             <Cartao titulo="Ofícios e mandatos" acao={<Link to="/governo" className="text-xs text-ouro-400">Governo</Link>}>
               {f.oficios.map((o) => (
@@ -212,6 +242,11 @@ export function Ficha() {
                       {ev.ata_referencia && <span> · {ev.ata_referencia}</span>}
                       <span> · lançamento nº {ev.id}</span>
                     </p>
+                    {ev.ata && (
+                      <Link to={`/atas/${ev.ata.id}`} className="mt-1 inline-flex items-center gap-1 text-[11px] text-ouro-400 hover:text-ouro-300">
+                        <ScrollText className="size-3" /> Registrada na ata nº {ev.ata.numero} do Conselho ({dataBR(ev.ata.data)}){ev.ata.status === 'rascunho' ? ' — rascunho' : ''}
+                      </Link>
+                    )}
                   </div>
                   {ev.tipo !== 'retificacao' && !ev.retificado && (
                     <button onClick={() => setRetificar(ev)} className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-chumbo-500 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-carvao-700 hover:text-chumbo-200 focus:opacity-100">
@@ -228,6 +263,7 @@ export function Ficha() {
       <FormMembro aberto={editar} pessoa={p} familia={f.familia} aoFechar={() => setEditar(false)} aoSalvar={() => { setEditar(false); recarregar(); }} />
       <Movimentar ficha={f} aberto={mover} aoFechar={() => setMover(false)} aoSalvar={() => { setMover(false); recarregar(); }} />
       <Retificar evento={retificar} aoFechar={() => setRetificar(null)} aoSalvar={() => { setRetificar(null); recarregar(); }} />
+      <EmitirDocumento aberto={emitir} aoFechar={() => { setEmitir(false); recarregar(); }} pessoa={alvoDoc} />
     </>
   );
 }

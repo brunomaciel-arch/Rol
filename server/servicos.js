@@ -85,3 +85,43 @@ export function funcoesAtivas(ref = hojeISO()) {
   }
   return mapa;
 }
+
+// ---------------------------------------------------------------- Conselho e assinaturas
+const TITULO = { ministro: 'Rev.', presbitero: 'Presb.', diacono: 'Diác.' };
+
+/** Tira o título que já venha no nome ("Rev. Fulano" → "Fulano"), para não repeti-lo. */
+export const semTitulo = (n) => String(n || '').replace(/^(Rev(\.|erendo)?|Revda?\.|Presb(\.|ítero)|Diác(\.|ono)|Pr\.|Pastor)\s+/i, '').trim();
+export const comTitulo = (titulo, n) => `${titulo} ${semTitulo(n)}`.trim();
+
+/** "Rev. Fulano" / "Presb. Beltrano" conforme o ofício (sem ofício: só o nome). */
+export function nomeComTitulo(pessoaId, nomeLivre = null, ref = hojeISO()) {
+  if (!pessoaId) return nomeLivre || '';
+  const p = db().prepare('SELECT nome FROM pessoas WHERE id = ?').get(pessoaId);
+  if (!p) return nomeLivre || '';
+  const of = db().prepare("SELECT oficio FROM oficios WHERE pessoa_id = ? ORDER BY CASE oficio WHEN 'ministro' THEN 0 WHEN 'presbitero' THEN 1 ELSE 2 END LIMIT 1").get(pessoaId);
+  return of ? comTitulo(TITULO[of.oficio] ?? '', p.nome) : p.nome;
+}
+
+/** Cargo da Mesa do Conselho em exercício na data (Presidente, Secretário…). */
+export function cargoConselho(cargo, ref = hojeISO()) {
+  const r = db()
+    .prepare(`SELECT pessoa_id, nome_livre FROM cargos WHERE orgao = 'conselho' AND cargo = ? AND inicio <= ? AND (fim IS NULL OR fim >= ?) ORDER BY inicio DESC LIMIT 1`)
+    .get(cargo, ref, ref);
+  return r ? { pessoa_id: r.pessoa_id, nome: nomeComTitulo(r.pessoa_id, r.nome_livre, ref) } : null;
+}
+
+/** Membros do Conselho em exercício: pastores (mandato pastoral ativo) e presbíteros em exercício. */
+export function composicaoConselho(ref = hojeISO()) {
+  const pastores = [];
+  const presbiteros = [];
+  for (const o of oficiosDetalhados(ref)) {
+    const funcs = (o.ativos || []).map((m) => m.funcao);
+    const item = { pessoa_id: o.pessoa_id, nome: semTitulo(o.nome), titulo: '' };
+    if (o.oficio === 'ministro' && funcs.some((f) => f.startsWith('pastor_'))) pastores.push({ ...item, titulo: 'Rev.', funcao: 'pastor' });
+    else if (o.oficio === 'presbitero' && funcs.includes('presbitero')) presbiteros.push({ ...item, titulo: 'Presb.', funcao: 'presbitero' });
+  }
+  const pastorPrincipal = pastores[0] ?? null;
+  const presidente = cargoConselho('Presidente', ref) ?? (pastorPrincipal ? { pessoa_id: pastorPrincipal.pessoa_id, nome: comTitulo('Rev.', pastorPrincipal.nome) } : null);
+  const secretario = cargoConselho('Secretário', ref);
+  return { pastores, presbiteros, presidente, secretario };
+}

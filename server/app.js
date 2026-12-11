@@ -17,8 +17,25 @@ import { assembleias } from './rotas/assembleias.js';
 import { sistema } from './rotas/sistema.js';
 import { pastoral } from './rotas/pastoral.js';
 import { cadastros } from './rotas/cadastros.js';
+import { importacao } from './rotas/importacao.js';
+import { documentos } from './rotas/documentos.js';
+import { atas } from './rotas/atas.js';
+import { funcoes } from './rotas/funcoes.js';
+import { registrarErro } from './registro.js';
+import { marcarAlteracao, backupExternoAoFechar } from './protecao.js';
 
 export { fecharConexao, DIR_DADOS, perfil };
+export { configurarRegistro, registrar, registrarErro, lerRegistro, limparRegistro, caminhoRegistro } from './registro.js';
+
+/** Ao sair do aplicativo: cópia externa (se houve alteração) e grava/fecha a igreja. */
+export function encerrar() {
+  try {
+    backupExternoAoFechar();
+  } catch (e) {
+    registrarErro('Backup externo ao fechar', e);
+  }
+  fecharConexao();
+}
 
 let app = null;
 
@@ -34,11 +51,19 @@ function criarApp() {
   a.use('/api/sistema', sistema);
   a.use('/api/pastoral', pastoral);
   a.use('/api/cadastros', cadastros);
+  a.use('/api/importacao', importacao);
+  a.use('/api/documentos', documentos);
+  a.use('/api/atas', atas);
+  a.use('/api/funcoes', funcoes);
   a.use((_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
   // eslint-disable-next-line no-unused-vars
-  a.use((err, _req, res, _next) => {
+  a.use((err, req, res, _next) => {
     const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
-    if (status >= 500) console.error(err);
+    if (status >= 500) {
+      console.error(err);
+      // Só o método e o caminho (sem parâmetros nem corpo): nada de dados de membros no registro.
+      registrarErro('Erro interno ao atender pedido', err, { rota: `${req.method} ${req.path.replace(/\/\d+(?=\/|$)/g, '/:id')}` });
+    }
     const msg = status >= 500 ? `Erro interno: ${err.message}` : err.message;
     res.status(status).json({
       erro: msg,
@@ -76,8 +101,10 @@ export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos 
   if (metodo !== 'GET' && r.statusCode < 400) {
     try {
       persistir();
+      marcarAlteracao();
     } catch (e) {
       console.error('Falha ao gravar:', e);
+      registrarErro('Falha ao gravar a igreja', e);
       return { status: 500, corpo: { erro: `Os dados foram alterados mas não puderam ser gravados: ${e.message}` } };
     }
   }

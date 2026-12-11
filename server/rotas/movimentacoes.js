@@ -50,7 +50,8 @@ movimentacoes.get('/estatisticas', (req, res) => {
   const todos = db().prepare('SELECT * FROM movimentacoes ORDER BY data, id').all();
   const validos = eventosValidos(todos).filter((e) => e.data >= de && e.data <= ate);
   const contagem = {};
-  for (const e of validos) contagem[e.tipo] = (contagem[e.tipo] || 0) + 1;
+  // Transcrições do rol anterior (implantação do sistema) não são recepções do ano.
+  for (const e of validos) if (TIPOS[e.tipo]?.estatistica !== false) contagem[e.tipo] = (contagem[e.tipo] || 0) + 1;
 
   const fimAno = membrosComEstado(ate);
   const inicioAno = membrosComEstado(`${ano - 1}-12-31`);

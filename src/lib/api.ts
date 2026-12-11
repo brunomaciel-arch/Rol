@@ -16,8 +16,26 @@ declare global {
       mostrarArquivo: (caminho: string) => Promise<void>;
       escolherPasta: (titulo?: string) => Promise<{ pasta?: string; cancelado?: boolean }>;
       importarPasta: (pasta: string) => Promise<RespostaPonte>;
+      imprimir: () => Promise<{ ok?: boolean; cancelado?: boolean }>;
+      salvarPdf: (nome: string) => Promise<{ caminho?: string; cancelado?: boolean }>;
+      registro: (acao: 'ler' | 'abrir' | 'salvar' | 'limpar') => Promise<{ caminho?: string; texto?: string; cancelado?: boolean; erro?: string }>;
+      registrarErro: (info: { origem: string; mensagem: string; pilha?: string; tela?: string }) => Promise<void>;
+      atualizacao: (acao: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar', extra?: { automatica?: boolean }) => Promise<EstadoAtualizacao & { erro?: string }>;
+      onAtualizacao: (fn: (e: EstadoAtualizacao) => void) => () => void;
     };
   }
+}
+
+export interface EstadoAtualizacao {
+  modo: 'instalavel' | 'manual';
+  estado: 'parado' | 'verificando' | 'disponivel' | 'baixando' | 'pronta' | 'atualizado' | 'erro';
+  versaoAtual: string;
+  versaoNova: string | null;
+  progresso: number | null;
+  erro: string | null;
+  pagina: string;
+  verificadoEm: string | null;
+  automatica?: boolean;
 }
 
 export class ApiErro extends Error {
@@ -99,3 +117,21 @@ export async function ehArquivoProtegido(f: File) {
   const cab = new Uint8Array(await f.slice(0, 4).arrayBuffer());
   return String.fromCharCode(...cab) === 'SIPB';
 }
+
+/** Registra um erro da interface no registro local (sem dados de membros). */
+export function relatarErro(origem: string, erro: unknown) {
+  try {
+    const e = erro as { message?: string; stack?: string };
+    window.secretaria?.registrarErro({
+      origem,
+      mensagem: String(e?.message ?? erro ?? ''),
+      pilha: String(e?.stack ?? ''),
+      tela: window.location.pathname,
+    });
+  } catch {
+    /* nunca falha por causa do registro */
+  }
+}
+
+/** Lê um arquivo escolhido pelo usuário (para enviar ao núcleo). */
+export const lerArquivo = async (f: File) => new Uint8Array(await f.arrayBuffer());

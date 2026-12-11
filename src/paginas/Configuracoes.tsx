@@ -5,6 +5,9 @@ import { CartaoSenha, PedirSenha } from '../components/Senha';
 import { useApp, useDados, useToast } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
 import { Botao, Cabecalho, Campo, Cartao, Dialogo, Entrada, Selo } from '../components/ui';
+import { Atualizacoes, ChaveRecuperacao, RegistroErros, SegundaPasta } from '../components/Protecao';
+import { Link, useLocation } from 'react-router-dom';
+import { FileSpreadsheet } from 'lucide-react';
 
 interface Status {
   perfil: string;
@@ -34,6 +37,10 @@ export function Configuracoes() {
   const toast = useToast();
   const [f, setF] = useState<Record<string, string | number | null>>({});
   const [salvando, setSalvando] = useState(false);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+  }, [hash]);
   useEffect(() => {
     if (igreja) setF({ ...(igreja as Record<string, string | number | null>) });
   }, [igreja]);
@@ -92,6 +99,14 @@ export function Configuracoes() {
               </div>
             </div>
           </Cartao>
+
+          <Cartao titulo={<span className="flex items-center gap-2"><FileSpreadsheet className="size-4 text-ouro-500" /> Importar membros de planilha</span>}>
+            <p className="text-sm text-chumbo-300">Traga o rol que a igreja já tem em Excel (.xlsx) ou CSV: o Rol reconhece as colunas, mostra uma prévia com erros e possíveis duplicados e só grava o que você confirmar.</p>
+            <Link to="/rol/importar" className="mt-4 inline-block"><Botao><FileSpreadsheet className="size-4" /> Importar planilha…</Botao></Link>
+          </Cartao>
+
+          <Atualizacoes />
+          <RegistroErros />
         </div>
 
         <Armazenamento />
@@ -174,6 +189,11 @@ function Armazenamento() {
         </div>
       </Cartao>
 
+      <div id="protecao" className="space-y-6">
+        <ChaveRecuperacao />
+        <SegundaPasta />
+      </div>
+
       <Cartao titulo={<span className="flex items-center gap-2"><HardDrive className="size-4 text-ouro-500" /> Armazenamento local</span>} acao={s && <Selo tom={s.integridade === 'ok' ? 'ok' : 'alerta'}><ShieldCheck className="size-3" /> integridade {s.integridade}</Selo>}>
         {s && (
           <div className="space-y-4 text-sm">
@@ -247,6 +267,7 @@ function Armazenamento() {
         subtitulo={restaurar?.arquivo.name}
         acao="Substituir dados atuais"
         perigo
+        permiteRecuperacao
         aoFechar={() => setRestaurar(null)}
         aoConfirmar={(senha) => confirmarRestauracao(senha)}
       >

@@ -4,6 +4,8 @@ import { useApp, useDados } from '../lib/contexto';
 import type { Alerta } from '../lib/tipos';
 import { dataBR, dataExtenso, diaSemana, hoje } from '../lib/formato';
 import { Cabecalho, Cartao, Carregando, Estatistica, FalhaCarga, ItemAlerta, Selo, Vazio, Botao } from '../components/ui';
+import { AvisoProtecao } from '../components/AvisoProtecao';
+import { BuscaPainel } from '../components/Busca';
 
 interface Aniv {
   id: number;
@@ -43,17 +45,25 @@ export function Painel() {
         }
       />
 
+      <AvisoProtecao />
+
       {total === 0 ? (
         <Cartao>
           <Vazio
             icone={<UserPlus className="size-8" />}
             titulo="O rol ainda está vazio"
-            texto="Comece recebendo o primeiro membro. Cada recepção já fica registrada no histórico com sua forma de admissão (CI art. 16–17)."
-            acao={<Link to="/rol?novo=1"><Botao variante="primario">Receber primeiro membro</Botao></Link>}
+            texto="Comece recebendo o primeiro membro — ou traga o rol que a igreja já tem numa planilha (Excel ou CSV). Cada recepção fica registrada no histórico com sua forma de admissão (CI art. 16–17)."
+            acao={
+              <div className="flex gap-2">
+                <Link to="/rol/importar"><Botao>Importar de planilha</Botao></Link>
+                <Link to="/rol?novo=1"><Botao variante="primario">Receber primeiro membro</Botao></Link>
+              </div>
+            }
           />
         </Cartao>
       ) : (
         <>
+          <div className="mb-6"><BuscaPainel /></div>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Estatistica destaque rotulo="Comungantes" valor={t.comungantes} detalhe={`${t.plenaComunhao} em plena comunhão`} />
             <Estatistica rotulo="Não comungantes" valor={t.naoComungantes} detalhe="menores batizados na infância" />

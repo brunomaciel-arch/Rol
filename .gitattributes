@@ -1,0 +1,6 @@
+# Mesmas quebras de linha (LF) em qualquer sistema — evita diferenças entre Windows e Linux.
+* text=auto eol=lf
+
+# Binários
+*.png binary
+*.ico binary

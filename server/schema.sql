@@ -216,3 +216,123 @@ CREATE TABLE IF NOT EXISTS cadastros_pendentes (
   resultado      TEXT,                    -- JSON: pessoas criadas/atualizadas, ou motivo do descarte
   consentimento_em TEXT                   -- aceite do termo (LGPD art. 11, I)
 );
+
+-- ============================================================================
+-- Modelos de texto (cartas, certidões e atas). Os modelos padrão ficam no código
+-- (server/modelos.js); aqui ficam os que a igreja criou ou adaptou.
+CREATE TABLE IF NOT EXISTS modelos (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  categoria     TEXT NOT NULL CHECK (categoria IN ('documento','ata')),
+  tipo          TEXT NOT NULL,
+  nome          TEXT NOT NULL,
+  corpo         TEXT NOT NULL,
+  padrao        INTEGER NOT NULL DEFAULT 0,       -- 1 = usado por padrão para o tipo
+  criado_em     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  atualizado_em TEXT
+);
+
+-- Cartas, certidões e declarações emitidas (numeração anual por tipo).
+CREATE TABLE IF NOT EXISTS documentos (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo                TEXT NOT NULL,
+  numero              INTEGER NOT NULL,
+  ano                 INTEGER NOT NULL,
+  pessoa_id           INTEGER REFERENCES pessoas(id) ON DELETE SET NULL,
+  titulo              TEXT NOT NULL,
+  corpo               TEXT NOT NULL,
+  dados               TEXT NOT NULL DEFAULT '{}',  -- JSON: destinatário, assinantes, local e data
+  emitido_em          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  movimentacao_id     INTEGER REFERENCES movimentacoes(id),
+  cancelado_em        TEXT,
+  motivo_cancelamento TEXT,
+  UNIQUE (tipo, ano, numero)
+);
+CREATE INDEX IF NOT EXISTS ix_documentos_pessoa ON documentos(pessoa_id);
+
+-- Livros de atas do Conselho (Regulamento para Confecção de Atas dos Concílios da IPB).
+-- tipo 'disciplinar': atas de assuntos disciplinares, em livro próprio (art. 12 §4).
+CREATE TABLE IF NOT EXISTS livros_atas (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo          TEXT NOT NULL DEFAULT 'conselho' CHECK (tipo IN ('conselho','disciplinar')),
+  numero        INTEGER NOT NULL,
+  abertura      TEXT NOT NULL,
+  encerramento  TEXT,
+  folhas        INTEGER NOT NULL DEFAULT 100 CHECK (folhas BETWEEN 50 AND 100),
+  presidente    TEXT,
+  local         TEXT,
+  folha_inicial INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (tipo, numero)
+);
+
+CREATE TABLE IF NOT EXISTS atas (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  livro_id      INTEGER NOT NULL REFERENCES livros_atas(id),
+  tipo          TEXT NOT NULL CHECK (tipo IN ('ordinaria','extraordinaria','auto')),
+  numero        INTEGER,                     -- número da ata (autos de correção não têm)
+  ata_ref_id    INTEGER REFERENCES atas(id), -- auto de correção, emenda ou acréscimo: a ata corrigida
+  data          TEXT NOT NULL,
+  hora_inicio   TEXT,
+  hora_fim      TEXT,
+  local         TEXT,
+  dados         TEXT NOT NULL DEFAULT '{}',  -- JSON: presidência, presentes, itens…
+  texto         TEXT NOT NULL DEFAULT '',
+  notas         TEXT NOT NULL DEFAULT '[]',  -- JSON: notas de rodapé
+  status        TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho','lavrada')),
+  folha_inicial INTEGER,
+  folhas        INTEGER,
+  lavrada_em    TEXT,
+  aprovada_em   TEXT,
+  criado_em     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  atualizado_em TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_atas_livro ON atas(livro_id);
+
+-- Ata lavrada não se altera (art. 13: sem entrelinhas, emendas ou rasuras): corrige-se por auto (art. 15).
+CREATE TRIGGER IF NOT EXISTS trg_ata_lavrada_imutavel
+BEFORE UPDATE OF texto, notas, dados, numero, data, livro_id ON atas
+WHEN OLD.status = 'lavrada'
+BEGIN
+  SELECT RAISE(ABORT, 'Ata lavrada não pode ser alterada: registre um auto de correção, emenda ou acréscimo.');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_ata_lavrada_sem_exclusao
+BEFORE DELETE ON atas
+WHEN OLD.status = 'lavrada'
+BEGIN
+  SELECT RAISE(ABORT, 'Ata lavrada não pode ser excluída.');
+END;
+
+CREATE TABLE IF NOT EXISTS ata_movimentacoes (
+  ata_id          INTEGER NOT NULL REFERENCES atas(id) ON DELETE CASCADE,
+  movimentacao_id INTEGER NOT NULL REFERENCES movimentacoes(id),
+  PRIMARY KEY (ata_id, movimentacao_id)
+);
+
+-- Funções da igreja: sociedades internas, Escola Dominical, departamentos, ministérios, comissões.
+CREATE TABLE IF NOT EXISTS grupos (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo          TEXT NOT NULL CHECK (tipo IN ('sociedade','ebd','departamento','ministerio','comissao','outro')),
+  nome          TEXT NOT NULL,
+  sigla         TEXT,
+  descricao     TEXT,
+  idade_min     INTEGER,
+  idade_max     INTEGER,
+  genero        TEXT CHECK (genero IN ('M','F')),
+  mandato_meses INTEGER,
+  ativo         INTEGER NOT NULL DEFAULT 1,
+  criado_em     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS grupo_participacoes (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  grupo_id       INTEGER NOT NULL REFERENCES grupos(id) ON DELETE CASCADE,
+  pessoa_id      INTEGER REFERENCES pessoas(id) ON DELETE CASCADE,
+  nome_livre     TEXT,
+  funcao         TEXT NOT NULL DEFAULT 'Membro',
+  inicio         TEXT,
+  fim            TEXT,
+  ata_referencia TEXT,
+  observacoes    TEXT,
+  CHECK (pessoa_id IS NOT NULL OR nome_livre IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS ix_participacoes_pessoa ON grupo_participacoes(pessoa_id);
+CREATE INDEX IF NOT EXISTS ix_participacoes_grupo ON grupo_participacoes(grupo_id);

@@ -6,13 +6,17 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   db, perfil, listarPerfis, criarPerfil, abrirPerfil, protegerLegado, desativarPerfil, removerPerfil, persistir,
   substituirConteudo, senhaAtual, conferirSenha, imagemCifrada, imagemAberta, arquivoProtegido, carimbo,
+  gerarRecuperacao, statusRecuperacao, senhaDaImagem,
   DIR_BACKUPS, DIR_DADOS, EXT, erro, limpar, VERSAO_ESQUEMA,
 } from '../db.js';
-import { abrirComSenha, ehArquivoProtegido } from '../cripto.js';
+import { abrirComSenha, ehArquivoProtegido, arquivoTemRecuperacao } from '../cripto.js';
+import { configuracaoExterna, definirPastaExterna, copiarParaExterna, backupExternoAoAbrir, backupExternoAoFechar } from '../protecao.js';
+import { registrarErro } from '../registro.js';
 import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '../regras/catalogo.js';
 
 export const sistema = Router();
-const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes'];
+const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
+  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes'];
 
 sistema.get('/catalogo', (_req, res) => {
   res.json({ tipos: TIPOS, situacoes: SITUACOES, funcoes: FUNCOES, cargos: CARGOS_ORGAO, materias: MATERIAS_ASSEMBLEIA });
@@ -61,6 +65,12 @@ function backupDoDia() {
     if (!jaFeito) backupLocal('auto');
   } catch (e) {
     console.warn('Aviso: backup automático não realizado —', e.message);
+    registrarErro('Backup automático diário', e);
+  }
+  try {
+    backupExternoAoAbrir();
+  } catch (e) {
+    registrarErro('Backup externo ao abrir', e);
   }
 }
 
@@ -74,7 +84,7 @@ sistema.post('/perfis', (req, res) => {
   const r = criarPerfil(nome, dados);
   backupDoDia();
   // A senha é mostrada UMA vez aqui; depois, só dentro da própria igreja (Configurações).
-  res.status(201).json({ ativo: r.id, senha: r.senha, nome: r.nome });
+  res.status(201).json({ ativo: r.id, senha: r.senha, recuperacao: r.recuperacao, nome: r.nome });
 });
 
 /** Abre a igreja. Protegida: exige a senha. Versão anterior sem senha: gera a senha e protege. */
@@ -84,17 +94,23 @@ sistema.post('/perfis/ativar', (req, res) => {
   const p = lista.find((x) => x.id === id);
   if (!p) throw erro(404, 'Igreja não encontrada.');
   if (!p.protegido) {
-    const senha = protegerLegado(id);
+    const { senha, recuperacao } = protegerLegado(id);
     backupDoDia();
-    return res.json({ ativo: id, senhaNova: senha });
+    return res.json({ ativo: id, senhaNova: senha, recuperacaoNova: recuperacao });
   }
-  abrirPerfil(id, req.body.senha);
+  const { via } = abrirPerfil(id, req.body.senha);
   backupDoDia();
-  res.json({ ativo: id });
+  // Aberta com a chave de recuperação: a senha é revelada para ser guardada de novo.
+  res.json({ ativo: id, via, ...(via === 'recuperacao' ? { senha: senhaAtual() } : {}) });
 });
 
 /** Fecha a igreja atual (a chave sai da memória) e volta à tela inicial. */
 sistema.post('/perfis/sair', (_req, res) => {
+  try {
+    backupExternoAoFechar();
+  } catch (e) {
+    registrarErro('Backup externo ao fechar', e);
+  }
   desativarPerfil();
   res.json({ ok: true });
 });
@@ -117,20 +133,53 @@ sistema.post('/perfis/importar', raw({ type: () => true, limit: '500mb' }), (req
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 100) throw erro(400, 'Envie um arquivo .sipb, .db ou .json.');
   if (ehArquivoProtegido(buf)) {
-    const senha = req.get('x-senha');
-    const { dados } = abrirComSenha(buf, senha);
-    const r = criarPerfil(null, {}, dados, senha);
+    const segredo = req.get('x-senha');
+    const { dados, sessao, via } = abrirComSenha(buf, segredo);
+    // Mantém a senha e a chave de recuperação do arquivo (os mesmos cofres).
+    const senha = via === 'senha' ? segredo : senhaDaImagem(dados);
+    const r = criarPerfil(null, {}, dados, senha, sessao);
     backupDoDia();
-    return res.status(201).json({ ativo: r.id, nome: r.nome });
+    return res.status(201).json({ ativo: r.id, nome: r.nome, via, ...(via === 'recuperacao' ? { senha: r.senha } : {}), ...(r.recuperacao ? { recuperacao: r.recuperacao } : {}) });
   }
   const r = criarPerfil(null, {}, imagemDeUpload(buf));
   backupDoDia();
-  res.status(201).json({ ativo: r.id, nome: r.nome, senha: r.senha });
+  res.status(201).json({ ativo: r.id, nome: r.nome, senha: r.senha, recuperacao: r.recuperacao });
 });
 
 // ---------------- Senha da igreja ----------------
 /** Recuperação da senha, possível apenas com a igreja aberta. */
 sistema.post('/senha/revelar', (_req, res) => res.json({ senha: senhaAtual() }));
+
+// ---------------- Chave de recuperação ----------------
+sistema.get('/recuperacao', (_req, res) => res.json(statusRecuperacao()));
+
+/** Gera (ou troca) a chave de recuperação. Exige a senha. A chave é mostrada uma única vez. */
+sistema.post('/recuperacao/gerar', (req, res) => {
+  conferirSenha(req.body.senha);
+  const chave = gerarRecuperacao();
+  // As cópias antigas continuam abrindo com a chave anterior: faz uma cópia nova já com a nova chave.
+  backupLocal('recuperacao');
+  res.json({ chave });
+});
+
+/** Diz se um arquivo .sipb aceita chave de recuperação (para a tela de importação). */
+sistema.post('/arquivo/info', raw({ type: () => true, limit: '500mb' }), (req, res) => {
+  res.json({ protegido: ehArquivoProtegido(req.body), recuperacao: ehArquivoProtegido(req.body) && arquivoTemRecuperacao(req.body) });
+});
+
+// ---------------- Backup externo ----------------
+sistema.get('/backup/externo', (_req, res) => res.json(configuracaoExterna()));
+
+sistema.put('/backup/externo', (req, res) => {
+  definirPastaExterna(req.body.pasta);
+  if (req.body.pasta) copiarParaExterna('manual');
+  res.json(configuracaoExterna());
+});
+
+sistema.post('/backup/externo/agora', (_req, res) => {
+  copiarParaExterna('manual');
+  res.json(configuracaoExterna());
+});
 
 // ---------------- Status de armazenamento ----------------
 function tamanho(arq) {
@@ -159,7 +208,8 @@ sistema.get('/status', (_req, res) => {
     pastaDados: DIR_DADOS,
     tamanho: tamanho(arq),
     integridade: Object.values(integridade)[0],
-    cifra: 'AES-256-GCM · chave derivada da senha por scrypt',
+    cifra: 'AES-256-GCM · chave de dados protegida pela senha e pela chave de recuperação (scrypt)',
+    recuperacao: statusRecuperacao(),
     sqlite: db().prepare('SELECT sqlite_version() v').get().v,
     versaoEsquema: VERSAO_ESQUEMA,
     ultimoBackup: db().prepare('SELECT ultimo_backup FROM igreja WHERE id = 1').get().ultimo_backup,
@@ -171,7 +221,7 @@ sistema.get('/status', (_req, res) => {
 });
 
 // ---------------- Backup e exportação ----------------
-function backupLocal(motivo) {
+export function backupLocal(motivo) {
   persistir();
   const destino = path.join(DIR_BACKUPS, `${perfil()}__${motivo}__${carimbo()}${EXT}`);
   fs.copyFileSync(arquivoProtegido(perfil()), destino);

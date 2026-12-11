@@ -1,19 +1,26 @@
 // Proteção dos dados de cada igreja.
 //
-// Cada igreja tem uma senha aleatória, gerada na criação. O arquivo da igreja (.sipb) guarda
-// o banco SQLite inteiro cifrado com AES-256-GCM; a chave é derivada da senha por scrypt.
-// Sem a senha não é possível ler nem alterar o arquivo (o GCM detecta qualquer adulteração).
+// Cada igreja tem uma senha aleatória, gerada na criação, e pode ter também uma CHAVE DE
+// RECUPERAÇÃO (para imprimir e guardar com o pastor ou o Conselho). O arquivo da igreja (.sipb)
+// guarda o banco SQLite inteiro cifrado com AES-256-GCM; sem a senha ou a chave de recuperação
+// não é possível lê-lo nem alterá-lo (o GCM detecta qualquer adulteração).
 //
-// Formato .sipb:  "SIPB" (4) · versão (1) · sal (16) · iv (12) · tag (16) · dados cifrados
+// Formato v2 (atual):
+//   "SIPB" (4) · 2 (1) · tamanho do cabeçalho (4, BE) · cabeçalho JSON · iv (12) · tag (16) · dados
+//   O banco é cifrado com uma CHAVE DE DADOS aleatória. O cabeçalho traz "cofres" (slots): a chave
+//   de dados cifrada uma vez com a senha e, se houver, outra vez com a chave de recuperação
+//   (cada cofre: scrypt + AES-256-GCM). Qualquer um dos dois segredos abre o arquivo.
+// Formato v1 (versões anteriores, ainda lido):
+//   "SIPB" (4) · 1 (1) · sal (16) · iv (12) · tag (16) · dados — chave derivada direto da senha.
 
 import crypto from 'node:crypto';
 
 const MAGICO = Buffer.from('SIPB');
 const VERSAO = 1;
+const VERSAO2 = 2;
 const CAB = 4 + 1 + 16 + 12 + 16;
 // Alfabeto sem caracteres ambíguos (sem 0/O, 1/I/L): 31 símbolos ≈ 4,95 bits cada.
 const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const GRUPOS = 6;
 const POR_GRUPO = 4;
 const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
@@ -21,16 +28,21 @@ function erroSenha(status, mensagem, codigo) {
   return Object.assign(new Error(mensagem), { status, codigo });
 }
 
-/** Senha aleatória no formato XXXX-XXXX-XXXX-XXXX-XXXX-XXXX (~118 bits de entropia). */
-export function gerarSenha() {
-  const grupos = [];
-  for (let g = 0; g < GRUPOS; g++) {
+function aleatoria(grupos) {
+  const g = [];
+  for (let i = 0; i < grupos; i++) {
     let s = '';
-    for (let i = 0; i < POR_GRUPO; i++) s += ALFABETO[crypto.randomInt(ALFABETO.length)];
-    grupos.push(s);
+    for (let j = 0; j < POR_GRUPO; j++) s += ALFABETO[crypto.randomInt(ALFABETO.length)];
+    g.push(s);
   }
-  return grupos.join('-');
+  return g.join('-');
 }
+
+/** Senha aleatória no formato XXXX-XXXX-XXXX-XXXX-XXXX-XXXX (~118 bits de entropia). */
+export const gerarSenha = () => aleatoria(6);
+
+/** Chave de recuperação: 8 grupos de 4 (~158 bits), distinta da senha pelo tamanho. */
+export const gerarChaveRecuperacao = () => aleatoria(8);
 
 /** Aceita a senha digitada com ou sem hífens, espaços ou minúsculas. */
 export function normalizarSenha(senha) {
@@ -55,40 +67,127 @@ export function ehArquivoProtegido(buf) {
   return Buffer.isBuffer(buf) && buf.length > CAB && buf.subarray(0, 4).equals(MAGICO);
 }
 
-export function cifrar(dados, chave, sal) {
+const versaoDe = (buf) => (ehArquivoProtegido(buf) ? buf[4] : null);
+
+function gcm(chave, dados) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', chave, iv);
   const corpo = Buffer.concat([c.update(dados), c.final()]);
-  return Buffer.concat([MAGICO, Buffer.from([VERSAO]), sal, iv, c.getAuthTag(), corpo]);
+  return { iv, tag: c.getAuthTag(), corpo };
 }
 
-/** Lê o sal do cabeçalho (para derivar a chave antes de decifrar). */
+function desgcm(chave, iv, tag, corpo) {
+  const d = crypto.createDecipheriv('aes-256-gcm', chave, iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(corpo), d.final()]);
+}
+
+// ---------------------------------------------------------------- formato v1 (legado)
+export function cifrar(dados, chave, sal) {
+  const { iv, tag, corpo } = gcm(chave, dados);
+  return Buffer.concat([MAGICO, Buffer.from([VERSAO]), sal, iv, tag, corpo]);
+}
+
+/** Lê o sal do cabeçalho v1 (para derivar a chave antes de decifrar). */
 export function salDe(buf) {
   if (!ehArquivoProtegido(buf)) throw erroSenha(422, 'Arquivo não reconhecido como dados protegidos do Rol.');
   if (buf[4] !== VERSAO) throw erroSenha(422, 'Versão do arquivo protegido não suportada.');
   return buf.subarray(5, 21);
 }
 
-/** Decifra com a chave; lança "senha incorreta" se a autenticação falhar. */
+/** Decifra um arquivo v1 com a chave; lança "senha incorreta" se a autenticação falhar. */
 export function decifrar(buf, chave) {
   salDe(buf);
-  const iv = buf.subarray(21, 33);
-  const tag = buf.subarray(33, 49);
   try {
-    const d = crypto.createDecipheriv('aes-256-gcm', chave, iv);
-    d.setAuthTag(tag);
-    return Buffer.concat([d.update(buf.subarray(CAB)), d.final()]);
+    return desgcm(chave, buf.subarray(21, 33), buf.subarray(33, 49), buf.subarray(CAB));
   } catch {
     throw erroSenha(401, 'Senha incorreta.', 'SENHA_INCORRETA');
   }
 }
 
-/** Decifra um arquivo .sipb a partir da senha. */
-export function abrirComSenha(buf, senha) {
-  if (!normalizarSenha(senha)) throw erroSenha(401, 'Informe a senha da igreja.', 'SENHA_INCORRETA');
-  const sal = Buffer.from(salDe(buf));
-  const chave = derivarChave(senha, sal);
-  return { dados: decifrar(buf, chave), chave, sal };
+// ---------------------------------------------------------------- formato v2 (cofres)
+/** Cofre: a chave de dados cifrada com um segredo (senha ou chave de recuperação). */
+export function criarCofre(tipo, segredo, chaveDados) {
+  const sal = novoSal();
+  const { iv, tag, corpo } = gcm(derivarChave(segredo, sal), chaveDados);
+  return { tipo, sal: sal.toString('base64'), iv: iv.toString('base64'), tag: tag.toString('base64'), chave: corpo.toString('base64') };
+}
+
+function abrirCofre(cofre, segredo) {
+  try {
+    const k = derivarChave(segredo, Buffer.from(cofre.sal, 'base64'));
+    return desgcm(k, Buffer.from(cofre.iv, 'base64'), Buffer.from(cofre.tag, 'base64'), Buffer.from(cofre.chave, 'base64'));
+  } catch {
+    return null;
+  }
+}
+
+/** Sessão nova de uma igreja: chave de dados aleatória + cofre da senha. */
+export function novaSessao(senha) {
+  const chaveDados = crypto.randomBytes(32);
+  return { chaveDados, cofres: [criarCofre('senha', senha, chaveDados)] };
+}
+
+/** Acrescenta (ou troca) o cofre da chave de recuperação. Retorna a sessão atualizada. */
+export function comRecuperacao(sessao, chaveRecuperacao) {
+  return { ...sessao, cofres: [...sessao.cofres.filter((c) => c.tipo !== 'recuperacao'), criarCofre('recuperacao', chaveRecuperacao, sessao.chaveDados)] };
+}
+
+export const temRecuperacao = (sessao) => !!sessao?.cofres?.some((c) => c.tipo === 'recuperacao');
+
+export function cifrarV2(dados, sessao) {
+  const cab = Buffer.from(JSON.stringify({ cofres: sessao.cofres }), 'utf8');
+  const tam = Buffer.alloc(4);
+  tam.writeUInt32BE(cab.length);
+  const { iv, tag, corpo } = gcm(sessao.chaveDados, dados);
+  return Buffer.concat([MAGICO, Buffer.from([VERSAO2]), tam, cab, iv, tag, corpo]);
+}
+
+function lerV2(buf) {
+  const tam = buf.readUInt32BE(5);
+  const ini = 9 + tam;
+  if (tam > 64 * 1024 || buf.length < ini + 28) throw erroSenha(422, 'Arquivo protegido corrompido.');
+  let cab;
+  try {
+    cab = JSON.parse(buf.subarray(9, ini).toString('utf8'));
+  } catch {
+    throw erroSenha(422, 'Arquivo protegido corrompido.');
+  }
+  return { cofres: cab.cofres ?? [], iv: buf.subarray(ini, ini + 12), tag: buf.subarray(ini + 12, ini + 28), corpo: buf.subarray(ini + 28) };
+}
+
+/** Diz se o arquivo pode ser aberto com uma chave de recuperação. */
+export function arquivoTemRecuperacao(buf) {
+  return versaoDe(buf) === VERSAO2 && lerV2(buf).cofres.some((c) => c.tipo === 'recuperacao');
+}
+
+/**
+ * Abre um arquivo protegido (v1 ou v2) com a senha OU a chave de recuperação.
+ * Retorna { dados, sessao, via } — a sessão (sempre v2) serve para gravar de volta.
+ * Um arquivo v1 é aberto pela senha e recebe uma sessão v2 nova (migração automática).
+ */
+export function abrirComSenha(buf, segredo) {
+  if (!normalizarSenha(segredo)) throw erroSenha(401, 'Informe a senha da igreja.', 'SENHA_INCORRETA');
+  const v = versaoDe(buf);
+  if (v === VERSAO) {
+    const chave = derivarChave(segredo, Buffer.from(salDe(buf)));
+    return { dados: decifrar(buf, chave), sessao: novaSessao(segredo), via: 'senha' };
+  }
+  if (v !== VERSAO2) throw erroSenha(422, ehArquivoProtegido(buf) ? 'Versão do arquivo protegido não suportada.' : 'Arquivo não reconhecido como dados protegidos do Rol.');
+  const { cofres, iv, tag, corpo } = lerV2(buf);
+  // A chave de recuperação tem 32 caracteres; a senha, 24: tenta primeiro o cofre provável.
+  const provavel = normalizarSenha(segredo).length > 24 ? 'recuperacao' : 'senha';
+  const ordem = [...cofres].sort((a, b) => (b.tipo === provavel) - (a.tipo === provavel));
+  for (const cofre of ordem) {
+    const chaveDados = abrirCofre(cofre, segredo);
+    if (!chaveDados) continue;
+    try {
+      return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
+    } catch {
+      throw erroSenha(422, 'Arquivo protegido corrompido ou adulterado.');
+    }
+  }
+  throw erroSenha(401, provavel === 'recuperacao' ? 'Chave de recuperação incorreta.' : 'Senha incorreta.', 'SENHA_INCORRETA');
 }
 
 export function senhasIguais(a, b) {

@@ -17,4 +17,18 @@ contextBridge.exposeInMainWorld('secretaria', {
   escolherPasta: (titulo) => ipcRenderer.invoke('escolher-pasta', { titulo }),
   /** Importa os cadastros (.sipc) de uma pasta para a fila. */
   importarPasta: (pasta) => ipcRenderer.invoke('importar-pasta', { pasta }),
+  /** Imprime a página atual (cartas, certidões, atas). */
+  imprimir: () => ipcRenderer.invoke('imprimir'),
+  /** Salva a página atual como PDF, no tamanho definido pela própria página (A4). */
+  salvarPdf: (nome) => ipcRenderer.invoke('salvar-pdf', { nome }),
+  /** Registro de erros local: 'ler' | 'abrir' | 'salvar' | 'limpar'. */
+  registro: (acao) => ipcRenderer.invoke('registro', { acao }),
+  registrarErro: (info) => ipcRenderer.invoke('registrar-erro', info),
+  /** Atualização: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar'. */
+  atualizacao: (acao, extra) => ipcRenderer.invoke('atualizacao', { acao, ...(extra || {}) }),
+  onAtualizacao: (fn) => {
+    const ouvir = (_e, estado) => fn(estado);
+    ipcRenderer.on('atualizacao', ouvir);
+    return () => ipcRenderer.removeListener('atualizacao', ouvir);
+  },
 });

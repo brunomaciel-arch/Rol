@@ -104,6 +104,7 @@ export interface Evento {
   retificado: boolean;
   efetivo?: boolean;
   pessoa_nome?: string;
+  ata?: { id: number; numero: number | null; data: string; status: string; livro: string } | null;
 }
 
 export interface Estado {
@@ -189,6 +190,8 @@ export interface FichaMembro {
   eventos: Evento[];
   permitidos: Record<string, { permitido: boolean; motivo?: string }>;
   oficios: Oficio[];
+  funcoesIgreja?: { id: number; grupo_id: number; grupo: string; sigla: string | null; tipo: string; funcao: string; inicio: string | null; fim: string | null; ativa: boolean }[];
+  documentos?: { id: number; tipo: string; numero: number; ano: number; titulo: string; emitido_em: string; cancelado_em: string | null }[];
 }
 
 export interface Opcao {

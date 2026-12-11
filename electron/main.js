@@ -11,9 +11,12 @@
 
 import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } from 'electron';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { migrarPastaAntiga, pastaDefinida } from '../server/caminho-dados.js';
+import { configurarAtualizacao, estadoAtualizacao, instalarAtualizacao, verificarAtualizacao } from './atualizacao.js';
+import { lerPreferencias, salvarPreferencias } from './preferencias.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.join(__dirname, '..');
@@ -23,6 +26,7 @@ const DEV = !app.isPackaged && process.argv.includes('--dev');
 const ORIGEM = 'app://secretaria';
 
 app.setName('Rol'); // mesma pasta de dados em desenvolvimento e no programa instalado
+app.commandLine.appendSwitch('lang', 'pt-BR'); // datas e horas no formato brasileiro em qualquer sistema
 
 // O esquema app:// precisa ser registrado antes de o aplicativo ficar pronto.
 protocol.registerSchemesAsPrivileged([
@@ -57,8 +61,31 @@ async function iniciarNucleo() {
   if (!pastaDefinida()) migrarPastaAntiga(app.getPath('appData')); // "Secretaria IPB" → "Rol"
   process.env.ROL_DADOS = pastaDados();
   nucleo = await import('../server/app.js');
+  // Registro de erros: fora da pasta de dados e sem nenhum dado de membro.
+  try {
+    nucleo.configurarRegistro(path.join(app.getPath('userData'), 'logs'), {
+      versao: app.getVersion(),
+      sistema: `${process.platform} ${os.release()} ${process.arch}`,
+      electron: process.versions.electron,
+      empacotado: app.isPackaged,
+    });
+  } catch {
+    /* sem permissão de escrita: segue sem registro */
+  }
   nucleo.inicializar();
 }
+
+/** Registra um erro inesperado no rol.log (quando o núcleo já foi carregado). */
+function anotarErro(origem, erro, contexto) {
+  try {
+    nucleo?.registrarErro(origem, erro, contexto);
+  } catch {
+    /* o registro nunca derruba o aplicativo */
+  }
+}
+
+process.on('uncaughtException', (e) => anotarErro('Processo principal (exceção não tratada)', e));
+process.on('unhandledRejection', (e) => anotarErro('Processo principal (promessa rejeitada)', e));
 
 /** Só aceita mensagens da janela do próprio aplicativo. */
 function deConfianca(evento) {
@@ -165,6 +192,86 @@ function registrarIpc() {
   ipcMain.handle('abrir-pasta-dados', (evento) => {
     if (deConfianca(evento)) shell.openPath(pastaDados());
   });
+
+  // ---- registro de erros
+  ipcMain.handle('registrar-erro', (evento, info) => {
+    if (!deConfianca(evento) || !info || typeof info !== 'object') return;
+    const mensagem = String(info.mensagem ?? '').slice(0, 400);
+    const pilha = String(info.pilha ?? '').slice(0, 3000);
+    anotarErro(`Interface: ${String(info.origem ?? 'erro').slice(0, 80)}`, { message: mensagem, stack: pilha }, { tela: String(info.tela ?? '').replace(/\d+/g, ':id').slice(0, 120) });
+  });
+  ipcMain.handle('registro', async (evento, { acao } = {}) => {
+    if (!deConfianca(evento)) return { erro: 'Origem não permitida.' };
+    const caminho = nucleo.caminhoRegistro();
+    if (acao === 'ler') return { caminho, texto: nucleo.lerRegistro(600).linhas.join('\n') };
+    if (acao === 'limpar') {
+      nucleo.limparRegistro();
+      return { ok: true };
+    }
+    if (acao === 'abrir' && caminho) {
+      if (fs.existsSync(caminho)) shell.showItemInFolder(caminho);
+      else shell.openPath(path.dirname(caminho));
+      return { ok: true };
+    }
+    if (acao === 'salvar' && caminho) {
+      const escolha = await dialog.showSaveDialog(janela, {
+        title: 'Salvar registro de erros',
+        defaultPath: path.join(app.getPath('documents'), `Rol - registro de erros ${new Date().toISOString().slice(0, 10)}.txt`),
+        filters: [{ name: 'Texto', extensions: ['txt'] }],
+      });
+      if (escolha.canceled || !escolha.filePath) return { cancelado: true };
+      fs.writeFileSync(escolha.filePath, nucleo.lerRegistro(5000).linhas.join('\r\n'), 'utf8');
+      return { caminho: escolha.filePath };
+    }
+    return { erro: 'Ação desconhecida.' };
+  });
+
+  // ---- impressão e PDF da página atual (cartas, certidões, atas, termos)
+  ipcMain.handle('imprimir', (evento) => {
+    if (!deConfianca(evento)) return { cancelado: true };
+    return new Promise((ok) => {
+      evento.sender.print({ printBackground: true }, (sucesso, motivo) => ok(sucesso ? { ok: true } : { cancelado: true, motivo }));
+    });
+  });
+  ipcMain.handle('salvar-pdf', async (evento, { nome } = {}) => {
+    if (!deConfianca(evento)) return { cancelado: true };
+    const limpo = String(nome || 'Documento').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Documento';
+    const arquivo = limpo.endsWith('.pdf') ? limpo : `${limpo}.pdf`;
+    // Testes automáticos: ROL_TESTE_PDF=<pasta> grava direto, sem o diálogo (só fora do programa instalado).
+    const pastaTeste = !app.isPackaged && process.env.ROL_TESTE_PDF;
+    const escolha = pastaTeste
+      ? { canceled: false, filePath: path.join(pastaTeste, arquivo) }
+      : await dialog.showSaveDialog(janela, { title: 'Salvar PDF', defaultPath: path.join(app.getPath('documents'), arquivo), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (escolha.canceled || !escolha.filePath) return { cancelado: true };
+    // Margens e tamanho do papel vêm do @page da própria página (A4, 3 cm).
+    const pdf = await evento.sender.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } });
+    fs.writeFileSync(escolha.filePath, pdf);
+    return { caminho: escolha.filePath };
+  });
+
+  // ---- atualização automática
+  ipcMain.handle('atualizacao', async (evento, { acao, automatica } = {}) => {
+    if (!deConfianca(evento)) return { erro: 'Origem não permitida.' };
+    if (acao === 'estado') return { ...estadoAtualizacao(), automatica: lerPreferencias().atualizacaoAutomatica };
+    if (acao === 'verificar') return verificarAtualizacao(true);
+    if (acao === 'instalar') {
+      try {
+        nucleo?.encerrar(); // grava e faz o backup externo antes de reiniciar
+      } catch (e) {
+        anotarErro('Encerrar antes de atualizar', e);
+      }
+      return instalarAtualizacao();
+    }
+    if (acao === 'pagina') {
+      shell.openExternal(estadoAtualizacao().pagina);
+      return { ok: true };
+    }
+    if (acao === 'configurar') {
+      salvarPreferencias({ atualizacaoAutomatica: !!automatica });
+      return { automatica: !!automatica };
+    }
+    return { erro: 'Ação desconhecida.' };
+  });
 }
 
 // ---------------------------------------------------------------- janela
@@ -207,6 +314,8 @@ function criarJanela() {
   janela.webContents.session.on('will-download', (e) => e.preventDefault());
 
   janela.on('closed', () => (janela = null));
+  janela.webContents.on('render-process-gone', (_e, d) => anotarErro('Janela encerrada inesperadamente', { message: `${d.reason} (código ${d.exitCode})` }));
+  janela.on('unresponsive', () => anotarErro('Janela sem resposta', { message: 'A interface deixou de responder.' }));
 
   if (DEV) recarregarAoCompilar();
 }
@@ -233,7 +342,7 @@ function montarMenu() {
       submenu: [
         { label: 'Abrir pasta de dados', click: () => shell.openPath(pastaDados()) },
         { type: 'separator' },
-        { label: 'Imprimir…', accelerator: 'CmdOrCtrl+P', click: () => janela?.webContents.print() },
+        { label: 'Imprimir…', accelerator: 'CmdOrCtrl+P', click: () => janela?.webContents.print({ printBackground: true }) },
         { type: 'separator' },
         { label: 'Sair', role: 'quit' },
       ],
@@ -267,6 +376,29 @@ function montarMenu() {
       label: 'Ajuda',
       submenu: [
         {
+          label: 'Procurar atualizações…',
+          click: async () => {
+            const e = await verificarAtualizacao(true);
+            const msg = {
+              atualizado: ['Você já está com a versão mais recente.', `Rol ${e.versaoAtual}`],
+              disponivel: [`Há uma versão nova: ${e.versaoNova}.`, 'Use o aviso no topo da tela para baixá-la.'],
+              baixando: [`Baixando a versão ${e.versaoNova}…`, 'Quando terminar, um aviso pedirá para reiniciar.'],
+              pronta: [`A versão ${e.versaoNova} está pronta.`, 'Use o aviso no topo da tela para reiniciar e atualizar.'],
+              erro: ['Não foi possível procurar atualizações.', e.erro || ''],
+            }[e.estado];
+            if (msg) dialog.showMessageBox(janela, { type: e.estado === 'erro' ? 'warning' : 'info', title: 'Atualizações', message: msg[0], detail: msg[1] });
+          },
+        },
+        {
+          label: 'Abrir registro de erros',
+          click: () => {
+            const c = nucleo?.caminhoRegistro();
+            if (c && fs.existsSync(c)) shell.showItemInFolder(c);
+            else if (c) shell.openPath(path.dirname(c));
+          },
+        },
+        { type: 'separator' },
+        {
           label: 'Sobre',
           click: () =>
             dialog.showMessageBox(janela, {
@@ -299,10 +431,16 @@ app.whenReady().then(async () => {
     await iniciarNucleo();
     registrarIpc();
     criarJanela();
+    configurarAtualizacao({
+      enviar: (estado) => janela?.webContents.send('atualizacao', estado),
+      anotarErro,
+      automatica: () => lerPreferencias().atualizacaoAutomatica,
+    });
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();
     });
   } catch (e) {
+    anotarErro('Falha ao iniciar', e);
     dialog.showErrorBox('Rol', `Não foi possível iniciar.\n\n${e.message}\n\nPasta de dados: ${pastaDados()}`);
     app.quit();
   }
@@ -314,8 +452,9 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   try {
-    nucleo?.fecharConexao(); // grava (cifrado) e tira a chave da memória
-  } catch {
-    /* encerrando de qualquer forma */
+    // Backup externo (se houve alteração), grava cifrado e tira a chave da memória.
+    nucleo?.encerrar();
+  } catch (e) {
+    anotarErro('Encerramento', e);
   }
 });
