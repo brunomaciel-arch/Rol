@@ -195,7 +195,7 @@ function sugestoes(tipoLivro, desde, ate) {
         .map(([t, s, p]) => (conta(t) ? `${conta(t)} ${conta(t) === 1 ? s : p}` : null))
         .filter(Boolean);
       if (extras.length) partes.push(`registraram-se ${lista(extras)}`);
-      relatorio = partes.length ? `O pastor apresentou o relatório dos atos pastorais do período (CI art. 36, parágrafo único), informando que ${partes.join('; ')}. O relatório foi recebido e registrado.` : null;
+      relatorio = partes.length ? `O pastor apresentou o relatório dos atos pastorais do período (CI art. 36, parágrafo único), informando que ${partes.join('; ')}.` : null;
     }
   }
   return { movimentacoes: movs, relatorio };
@@ -395,7 +395,14 @@ export function gerarTexto(a, dados, modeloId = null) {
     ata_anterior: 'Leitura e aprovação da ata anterior',
     encerramento: `Ata nº ${numero} – ${dataBR(a.data)} – término às ${horaExtenso(a.hora_fim)}`,
   };
-  const itens = (d.itens || []).filter((i) => (i.titulo || '').trim() || (i.texto || '').trim());
+  const itens = (d.itens || []).filter((i) => (i.titulo || '').trim() || (i.texto || '').trim() || (i.resolucao || '').trim());
+  // Cada assunto: o que foi tratado e, em seguida, o que o Conselho resolveu (Regulamento de Atas, art. 10, VIII).
+  const frase = (t) => String(t || '').trim().replace(/\s*\n+\s*/g, ' ').replace(/[.;:,]?$/, '.');
+  const corpoItem = (i) => {
+    const tratado = (i.texto || '').trim();
+    const resolucao = (i.resolucao || '').trim();
+    return [tratado && frase(tratado), resolucao && `Resolução: ${frase(resolucao)}`].filter(Boolean).join(' ') || '____.';
+  };
   let k = 0;
   const secao = (s, titulo) => {
     const lst = itens.filter((i) => (i.secao || 'internos') === s);
@@ -404,7 +411,7 @@ export function gerarTexto(a, dados, modeloId = null) {
       .map((i) => {
         k++;
         notasMap[`item${k}`] = (i.titulo || 'Assunto').trim();
-        return `${k}) ${(i.titulo || '').trim().toUpperCase()}{{^item${k}}}: ${(i.texto || '').trim().replace(/\s*\n+\s*/g, ' ').replace(/\.?$/, '.')}`;
+        return `${k}) ${(i.titulo || '').trim().toUpperCase()}{{^item${k}}}: ${corpoItem(i)}`;
       })
       .join(' ')}`;
   };

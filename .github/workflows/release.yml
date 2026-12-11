@@ -40,13 +40,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      # Se existir docs/notas/<tag>.md (ex.: docs/notas/v1.2.1.md), o texto dele abre a página da
+      # Release, antes da lista automática de mudanças. Nele, {{REPO}} e {{TAG}} viram o nome do
+      # repositório e a tag — para as imagens apontarem para docs/imagens daquela versão.
       - name: Criar rascunho (se ainda não existir)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --verify-tag --generate-notes --title "Rol $TAG"
+            args=(--draft --verify-tag --generate-notes --title "Rol $TAG")
+            notas="docs/notas/$TAG.md"
+            if [ -f "$notas" ]; then
+              sed -e "s#{{REPO}}#$GITHUB_REPOSITORY#g" -e "s#{{TAG}}#$TAG#g" "$notas" > "$RUNNER_TEMP/notas.md"
+              args+=(--notes-file "$RUNNER_TEMP/notas.md")
+            fi
+            gh release create "$TAG" "${args[@]}"
           fi
 
   empacotar:

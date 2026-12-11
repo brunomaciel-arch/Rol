@@ -309,10 +309,20 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
                 <button disabled={i === itens.length - 1} onClick={() => { const n = [...itens]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; setItens(n); }} className="p-1 text-chumbo-500 hover:text-white disabled:opacity-30" aria-label="Descer"><ArrowDown className="size-3.5" /></button>
                 <button onClick={() => setItens(itens.filter((_, j) => j !== i))} className="p-1 text-chumbo-500 hover:text-red-400" aria-label="Remover assunto"><Trash2 className="size-3.5" /></button>
               </div>
-              <AreaTexto rows={3} className="mt-2 text-sm" placeholder="O que foi tratado e resolvido…" value={it.texto} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))} />
+              <div className="mt-3 grid gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium tracking-wide text-chumbo-400 uppercase">Assunto tratado</span>
+                  <AreaTexto rows={3} className="text-sm" placeholder="O que foi apresentado e discutido (ex.: O presidente apresentou o pedido da UMP para…)" value={it.texto} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium tracking-wide text-ouro-300/80 uppercase">Resolução(ões)</span>
+                  <AreaTexto rows={3} className="border-ouro-700/40 text-sm" placeholder="O que o Conselho decidiu (ex.: Aprovado por unanimidade; nomear o Presb. … para …)" value={it.resolucao ?? ''} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, resolucao: e.target.value } : x)))} />
+                </label>
+              </div>
+              {!it.texto.trim() && !(it.resolucao ?? '').trim() && <p className="mt-1.5 text-[11px] text-amber-300">Preencha o assunto tratado, a resolução ou os dois.</p>}
             </div>
           ))}
-          <Botao tamanho="sm" onClick={() => setItens([...itens, { secao: 'internos', titulo: '', texto: '' }])}><Plus className="size-3.5" /> Assunto</Botao>
+          <Botao tamanho="sm" onClick={() => setItens([...itens, { secao: 'internos', titulo: '', texto: '', resolucao: '' }])}><Plus className="size-3.5" /> Assunto</Botao>
         </div>
         {ctx && <Sugestoes ctx={ctx} r={r} mudar={mudar} />}
       </Cartao>
@@ -336,7 +346,7 @@ function Sugestoes({ ctx, r, mudar }: { ctx: ContextoAta; r: Rascunho; mudar: (p
     const texto = escolhidas.map((m) => m.frase).join('; ');
     const itens = [...(r.dados.itens ?? [])];
     const idx = itens.findIndex((i) => i.titulo.toLowerCase().startsWith('movimentação de membros'));
-    const item: ItemAta = { secao: 'internos', titulo: 'Movimentação de membros', texto };
+    const item: ItemAta = { secao: 'internos', titulo: 'Movimentação de membros', texto: 'Foram apresentadas as movimentações de membros do período', resolucao: texto };
     if (idx >= 0) itens[idx] = item;
     else itens.unshift(item);
     mudar({ dados: { ...r.dados, itens }, movimentacoes: [...new Set([...r.movimentacoes, ...escolhidas.map((m) => m.id)])] });
@@ -357,7 +367,7 @@ function Sugestoes({ ctx, r, mudar }: { ctx: ContextoAta; r: Rascunho; mudar: (p
       {rel && (
         <div className={cx(movs.length > 0 && 'mt-4 border-t border-ouro-600/20 pt-4')}>
           <p className="text-xs text-chumbo-300">{rel}</p>
-          <Botao tamanho="sm" className="mt-2" disabled={jaTemRelatorio} onClick={() => mudar({ dados: { ...r.dados, itens: [...(r.dados.itens ?? []), { secao: 'internos', titulo: 'Relatório de atos pastorais', texto: rel }] } })}>
+          <Botao tamanho="sm" className="mt-2" disabled={jaTemRelatorio} onClick={() => mudar({ dados: { ...r.dados, itens: [...(r.dados.itens ?? []), { secao: 'internos', titulo: 'Relatório de atos pastorais', texto: rel, resolucao: 'O relatório foi recebido e registrado' }] } })}>
             {jaTemRelatorio ? 'Relatório já inserido' : 'Inserir relatório pastoral'}
           </Botao>
         </div>

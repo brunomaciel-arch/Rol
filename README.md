@@ -1,8 +1,60 @@
 # Rol
 
+![Rol — secretaria da igreja local](docs/imagens/capa.png)
+
 **Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários e área pastoral com plano de visitação, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
 **Offline-first e local-first.** É um programa Electron sem servidor e sem rede: nenhuma porta é aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só podem ser acessados **no computador onde ela está registrada, com a senha da igreja**, ou levados por backup/exportação.
+
+## Telas
+
+<sub>Todas as imagens usam a igreja de demonstração, com nomes e dados fictícios.</sub>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/imagens/painel.png" alt="Painel"><br><b>Painel</b> — números do rol, pendências do Conselho geradas pelo histórico e próximos aniversários.</td>
+<td width="50%"><img src="docs/imagens/ficha.png" alt="Ficha do membro"><br><b>Ficha do membro</b> — situação derivada do histórico, família por vínculo e linha do tempo eclesiástica.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/ata-assuntos.png" alt="Editor de ata"><br><b>Atas do Conselho</b> — cada assunto com <i>assunto tratado</i> e <i>resolução(ões)</i>; o texto da ata e as notas de rodapé são gerados ao lado.</td>
+<td><img src="docs/imagens/ata-lavrada.png" alt="Ata lavrada"><br><b>Ata lavrada</b> — parágrafo único, folhas numeradas, notas de rodapé e assinaturas, como pede o Regulamento de Atas.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/visitacao.png" alt="Plano de visitação"><br><b>Plano de visitação</b> — famílias por prioridade, responsável por família e agenda semanal.</td>
+<td><img src="docs/imagens/relatorio-impresso.png" alt="Relatório ao Presbitério"><br><b>Relatório ao Presbitério</b> — modelo da IPB (CSM-IPB), calculado a partir do Rol.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/comunicacao.png" alt="Lista para comunicação"><br><b>Lista para comunicação</b> — filtros, telefones para o WhatsApp, e-mails, contatos e planilha.</td>
+<td><img src="docs/imagens/certidao.png" alt="Certidão"><br><b>Cartas e certidões</b> — preenchidas pela ficha, numeradas por ano e prontas para imprimir.</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Mais telas</b> (rol, governo, área pastoral, funções, assembleias…)</summary>
+<br>
+<table>
+<tr>
+<td width="50%"><img src="docs/imagens/inicio.png" alt="Tela inicial"><br><b>Tela inicial</b> — uma base cifrada por igreja, aberta só com a senha.</td>
+<td width="50%"><img src="docs/imagens/rol.png" alt="Rol de membros"><br><b>Rol de membros</b> — comungantes, não comungantes, rol separado e histórico.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/governo.png" alt="Oficiais e governo"><br><b>Oficiais e governo</b> — mandatos, quórum do Conselho e mesa.</td>
+<td><img src="docs/imagens/pastoral.png" alt="Área pastoral"><br><b>Área pastoral</b> — atos pastorais por atribuição, relatórios, férias e licenças.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/funcoes.png" alt="Funções da igreja"><br><b>Funções da igreja</b> — sociedades internas, EBD e ministérios, com diretoria e mandatos.</td>
+<td><img src="docs/imagens/assembleias.png" alt="Assembleias"><br><b>Assembleias</b> — votantes, impedidos, elegíveis, quórum e maioria pela pauta.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/ata-editor.png" alt="Dados da reunião"><br><b>Dados da reunião</b> — presenças tiradas do Conselho em exercício, quórum e ata anterior.</td>
+<td><img src="docs/imagens/aniversarios.png" alt="Aniversários e bodas"><br><b>Aniversários e bodas</b> — calendário do mês, pronto para o boletim.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/relatorio.png" alt="Relatório na tela"><br><b>Relatório ao Presbitério (na tela)</b> — cada número calculado pode ser ajustado e fica salvo por ano.</td>
+<td></td>
+</tr>
+</table>
+</details>
 
 ## Usar
 
@@ -95,6 +147,8 @@ scripts/dev.mjs            npm run dev: compilação contínua da interface + El
 scripts/seed.mjs           npm run seed (roda com o Node embutido no Electron)
 build/icon.svg|png|ico     marca do Rol (cruz sob arco ogival, sobre as linhas do rol) e ícones
 .github/workflows/         release.yml: gera os .exe e o AppImage no GitHub a cada tag v* e publica a Release
+docs/imagens/              capturas de tela (igreja de demonstração), capa e prévia para redes sociais
+docs/notas/<tag>.md        texto opcional que abre a página da Release daquela versão
 server/
 ├── app.js                 núcleo de dados: as rotas são atendidas em memória, sem rede
 ├── cripto.js              senha, chave de recuperação e cifra dos arquivos (.sipb v2, com cofres)
@@ -155,7 +209,7 @@ Quem não tem forma de recepção conhecida entra como **Transcrição do rol an
 Segue o **Regulamento para Confecção de Atas dos Concílios da IPB** (Manual Presbiteriano):
 
 - **Livros** de 50 a 100 folhas, com **termo de abertura e de encerramento** (art. 3º); um livro aberto por vez; **livro próprio para assuntos disciplinares** (art. 12 §4º). Para continuar livros em papel, informe o número do livro e da próxima ata.
-- **Ata como dados**: reunião (ordinária/extraordinária, data, horas, local), presidente e secretário (efetivo, *ad hoc* ou Presidente-Secretário — art. 16), presenças tiradas do Conselho em exercício na data, ausências com justificativa, quórum (EST art. 32), oração inicial e final, leitura e aprovação da ata anterior, e os assuntos em **ASSUNTOS INTERNOS / EXTERNOS** (art. 18).
+- **Ata como dados**: reunião (ordinária/extraordinária, data, horas, local), presidente e secretário (efetivo, *ad hoc* ou Presidente-Secretário — art. 16), presenças tiradas do Conselho em exercício na data, ausências com justificativa, quórum (EST art. 32), oração inicial e final, leitura e aprovação da ata anterior, e os assuntos em **ASSUNTOS INTERNOS / EXTERNOS** (art. 18), cada um com duas caixas: **assunto tratado** (o que foi apresentado e discutido) e **resolução(ões)** (o que o Conselho decidiu). No texto, cada item sai como “1) TÍTULO¹: assunto tratado. Resolução: …”.
 - **Sugestões do período**: as movimentações de membros (com a redação da CI: "Examinou… e recebeu por profissão de fé…", "Concedeu carta de transferência…") e o **relatório de atos pastorais** (Santa Ceia, batismos, casamentos…) desde a última ata entram com um clique; as movimentações ficam ligadas à ata e aparecem na ficha do membro.
 - **Texto gerado** pelo modelo (o padrão, ou um da igreja): parágrafo único, justificado, com as **notas de rodapé obrigatórias** (art. 6º §9º — número, data e hora de início; presentes e ausentes; ata anterior; cada assunto; término). O texto pode ser ajustado à mão.
 - **Lavrar**: o Rol mede quantas folhas a ata ocupa (A4, Times 12, margens de 3 cm), numera as folhas em sequência no canto superior direito, preenche com hífens as linhas que sobram depois da assinatura do secretário (art. 6º §7º) e torna a ata **imutável** — nem a API nem o banco aceitam alteração (art. 13). Correções, só por **auto de correção, emenda ou acréscimo** (art. 15), lavrado em seguida no livro.

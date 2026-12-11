@@ -294,10 +294,10 @@ c.exec('COMMIT');
       if (faltou && presentes.length > 3) faltou.presente = false;
       const movs = ctx.sugestoes.movimentacoes.filter((m) => !m.jaEmAta).slice(0, 6);
       const itens = [];
-      if (movs.length) itens.push({ secao: 'internos', titulo: 'Movimentação de membros', texto: movs.map((m) => m.frase).join('; ') });
-      if (ctx.sugestoes.relatorio) itens.push({ secao: 'internos', titulo: 'Relatório de atos pastorais', texto: ctx.sugestoes.relatorio });
-      itens.push({ secao: 'internos', titulo: 'Escola Dominical', texto: 'Aprovou o calendário de classes do próximo trimestre apresentado pelo superintendente' });
-      itens.push({ secao: 'externos', titulo: 'Presbitério', texto: 'Tomou conhecimento da convocação da reunião ordinária do Presbitério Exemplo e designou o presbítero representante' });
+      if (movs.length) itens.push({ secao: 'internos', titulo: 'Movimentação de membros', texto: 'Foram apresentadas as movimentações de membros do período', resolucao: movs.map((m) => m.frase).join('; ') });
+      if (ctx.sugestoes.relatorio) itens.push({ secao: 'internos', titulo: 'Relatório de atos pastorais', texto: ctx.sugestoes.relatorio, resolucao: 'O relatório foi recebido e registrado' });
+      itens.push({ secao: 'internos', titulo: 'Escola Dominical', texto: 'O superintendente apresentou o calendário de classes do próximo trimestre', resolucao: 'Aprovado o calendário apresentado' });
+      itens.push({ secao: 'externos', titulo: 'Presbitério', texto: 'Foi lida a convocação da reunião ordinária do Presbitério Exemplo', resolucao: 'Designar o presbítero representante do Conselho' });
       const aus = presentes.filter((p) => p.presente === false).map((p) => ({ nome: p.nome, justificativa: 'por motivo de viagem' }));
       const dados = {
         presidente: { nome: ctx.conselho.presidente?.nome }, secretario: { nome: ctx.conselho.secretario?.nome, modo: 'efetivo' },

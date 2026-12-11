@@ -121,7 +121,7 @@ test('livro de atas: numeração, texto com notas obrigatórias, lavratura imut�
     ausentes: [{ nome: 'Paulo Dias', justificativa: 'enfermo' }],
     oracao_inicial: 'Presb. João Rocha',
     ata_anterior: { situacao: 'aprovada', numero: 119 },
-    itens: [{ secao: 'internos', titulo: 'Escola Dominical', texto: 'Aprovou o calendário.' }, { secao: 'externos', titulo: 'Presbitério', texto: 'Leu a convocação.' }],
+    itens: [{ secao: 'internos', titulo: 'Escola Dominical', texto: 'O superintendente apresentou o calendário', resolucao: 'Aprovado por unanimidade' }, { secao: 'externos', titulo: 'Presbitério', texto: 'Leu a convocação.' }, { secao: 'externos', titulo: 'Missões', texto: '', resolucao: 'Enviar oferta à JMN' }],
     oracao_final: 'Rev. Carlos Mendes',
   };
   const { id } = await ok('POST', '/atas', { livro: 'conselho', data: '2026-02-08', hora_inicio: '19:30', local: 'na sala do Conselho', dados });
@@ -133,10 +133,11 @@ test('livro de atas: numeração, texto com notas obrigatórias, lavratura imut�
   assert.match(g.texto, /Rev\. Carlos Mendes/);
   assert.doesNotMatch(g.texto, /Rev\. Rev\./);
   assert.match(g.texto, /ASSUNTOS INTERNOS: 1\) ESCOLA DOMINICAL\[\^\d\]/);
-  assert.match(g.texto, /ASSUNTOS EXTERNOS: 2\) PRESBITÉRIO/);
+  assert.match(g.texto, /1\) ESCOLA DOMINICAL\[\^\d\]: O superintendente apresentou o calendário\. Resolução: Aprovado por unanimidade\./);
+  assert.match(g.texto, /ASSUNTOS EXTERNOS: 2\) PRESBITÉRIO\[\^\d\]: Leu a convocação\. 3\) MISSÕES\[\^\d\]: Resolução: Enviar oferta à JMN\./);
   assert.match(g.texto, /secretário ad hoc/);
   assert.doesNotMatch(g.texto, /\n/, 'parágrafo único');
-  assert.equal(g.notas.length, 6, 'início, presenças, ata anterior, 2 assuntos e término');
+  assert.equal(g.notas.length, 7, 'início, presenças, ata anterior, 3 assuntos e término');
   assert.equal((await pedir('POST', `/atas/${id}/lavrar`, { folhas: 1 })).status, 400, 'sem texto não lavra');
   await ok('PUT', `/atas/${id}`, { texto: g.texto, notas: g.notas });
   assert.equal((await pedir('POST', `/atas/${id}/lavrar`, { folhas: 1 })).status, 400, 'sem hora de término não lavra');

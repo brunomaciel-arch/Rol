@@ -36,7 +36,10 @@ export interface Presenca {
 export interface ItemAta {
   secao: 'internos' | 'externos';
   titulo: string;
+  /** Assunto tratado: o que foi apresentado e discutido. */
   texto: string;
+  /** O que o Conselho resolveu sobre o assunto. */
+  resolucao?: string;
 }
 
 export interface DadosAta {

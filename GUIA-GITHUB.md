@@ -113,14 +113,37 @@ git add .
 git commit -m "Descreva a mudança"
 git push
 
-git tag -a v1.2.0 -m "Rol 1.2.0"
-git push origin v1.2.0
+git tag -a v1.2.1 -m "Rol 1.2.1"
+git push origin v1.2.1
 ```
 
 Sugestão de numeração:
 - `v1.0.1` para correções;
 - `v1.1.0` para novas funções;
 - `v2.0.0` para mudanças grandes.
+
+---
+
+---
+
+## 4.1 Deixar a página do projeto mais apresentável
+
+**Imagens no README.** As capturas ficam em `docs/imagens/` e já aparecem na página inicial do repositório (capa no topo e seção **Telas**). Para atualizá-las, troque os arquivos mantendo os mesmos nomes. Use sempre a igreja de demonstração (`npm run seed`), nunca dados reais de membros.
+
+**Texto da Release com imagens.** Se existir `docs/notas/<tag>.md` (por exemplo, `docs/notas/v1.2.1.md`), o texto dele abre a página da Release daquela versão, acima da lista automática de mudanças. Escreva `{{REPO}}` e `{{TAG}}` nos endereços das imagens; o build troca pelo nome do repositório e pela tag:
+
+```markdown
+![Capa](https://github.com/{{REPO}}/raw/{{TAG}}/docs/imagens/capa.png)
+```
+
+O arquivo precisa estar no commit da tag. Sem ele, a Release sai só com a lista automática, como antes.
+
+**Prévia nas redes sociais.** Quando o link do repositório é colado no WhatsApp, Telegram ou e-mail, aparece uma imagem. Para usar a do Rol: no repositório, **Settings → General → Social preview → Edit → Upload an image** e escolha `docs/imagens/previa-social.png` (1280×640, menos de 1 MB).
+
+**Descrição e tópicos.** Na página inicial do repositório, clique na engrenagem ao lado de **About**:
+- *Description*: `Secretaria da igreja local da IPB: rol de membros, atas do Conselho, cartas, visitação e relatório ao Presbitério. Offline e cifrado.`
+- *Topics*: `igreja`, `ipb`, `presbiteriana`, `secretaria`, `electron`, `offline-first`
+- marque **Releases** para mostrar a última versão ao lado.
 
 ---
 
