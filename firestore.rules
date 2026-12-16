@@ -89,7 +89,11 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------- igrejas
     match /igrejas/{gid} {
-      allow get: if membroDe(resource.data) || (verificado() && emailDe() in resource.data.convites);
+      // Documento inexistente: a conta confirmada só fica sabendo que ele não existe (os
+      // identificadores são aleatórios, 20 caracteres) — assim o Rol distingue "apagada da
+      // nuvem" de "sem acesso".
+      allow get: if (verificado() && resource == null)
+                 || membroDe(resource.data) || (verificado() && emailDe() in resource.data.convites);
       // Consultas: "minhas igrejas" (membros_uids contém o uid) e "meus convites" (convites contém o e-mail).
       allow list: if verificado()
         && (request.auth.uid in resource.data.membros_uids || request.auth.token.email in resource.data.convites);

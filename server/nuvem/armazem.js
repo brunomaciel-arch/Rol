@@ -94,7 +94,9 @@ export function criarArmazem(fs) {
     async enviar({ gid, base, bytes, sha256, uid, dispositivo }) {
       const partes = fatiar(bytes);
       const nova = base.versao + 1;
-      const r = await fs.gravar([
+      let r;
+      try {
+        r = await fs.gravar([
         {
           atualizar: caminhoIgreja(gid),
           campos: { versao: nova, tamanho: bytes.length, sha256, partes: partes.length, atualizado_por: dispositivo, atualizado_uid: uid },
@@ -104,7 +106,17 @@ export function criarArmazem(fs) {
         },
         ...partes.map((dados, i) => ({ atualizar: `${caminhoIgreja(gid)}/partes/${i}`, campos: { versao: nova, dados } })),
         ...Array.from({ length: Math.max(0, (base.partes || 0) - partes.length) }, (_, k) => ({ apagar: `${caminhoIgreja(gid)}/partes/${partes.length + k}` })),
-      ]);
+        ]);
+      } catch (e) {
+        // As regras conferem a versão antes da pré-condição: quando outra pessoa já enviou
+        // uma versão nova, a recusa vem como permissão. Se a nuvem mudou, é conflito.
+        if (e?.codigo !== 'SEM_PERMISSAO') throw e;
+        const atual = await fs.ler(caminhoIgreja(gid)).catch(() => null);
+        if (atual && (atual.dados.versao !== base.versao || atual.updateTime !== base.updateTime)) {
+          throw new ErroNuvem('Outra pessoa enviou uma versão mais nova.', { status: 409, codigo: 'CONFLITO' });
+        }
+        throw e;
+      }
       return { versao: nova, updateTime: r.resultados[0], partes: partes.length };
     },
 
