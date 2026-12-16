@@ -2,9 +2,9 @@
 
 ![Rol — secretaria da igreja local](docs/imagens/capa.png)
 
-**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários e área pastoral com plano de visitação, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
+**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários, **tesouraria** e área pastoral com plano de visitação e **aconselhamentos**, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
-**Offline-first e local-first.** É um programa Electron sem servidor e sem rede: nenhuma porta é aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só podem ser acessados **no computador onde ela está registrada, com a senha da igreja**, ou levados por backup/exportação.
+**Offline-first e local-first.** É um programa Electron sem servidor: nenhuma porta fica aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só abrem **com a senha da igreja** — no computador onde ela está ou, com a **nuvem opcional** (Firebase), em outros computadores da mesma conta, para onde vai apenas o arquivo **já cifrado**.
 
 ## Telas
 
@@ -22,6 +22,10 @@
 <tr>
 <td><img src="docs/imagens/visitacao.png" alt="Plano de visitação"><br><b>Plano de visitação</b> — famílias por prioridade, responsável por família e agenda semanal.</td>
 <td><img src="docs/imagens/relatorio-impresso.png" alt="Relatório ao Presbitério"><br><b>Relatório ao Presbitério</b> — modelo da IPB (CSM-IPB), calculado a partir do Rol.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/tesouraria.png" alt="Tesouraria"><br><b>Tesouraria</b> — senha própria, contas, dízimos e ofertas, balancete do mês e a parte financeira do relatório ao Presbitério.</td>
+<td><img src="docs/imagens/aconselhamentos.png" alt="Aconselhamentos"><br><b>Aconselhamentos</b> — gabinete pastoral com senha própria: esboços e aconselhamentos efetuados, no histórico de cada membro.</td>
 </tr>
 <tr>
 <td><img src="docs/imagens/comunicacao.png" alt="Lista para comunicação"><br><b>Lista para comunicação</b> — filtros, telefones para o WhatsApp, e-mails, contatos e planilha.</td>
@@ -51,6 +55,10 @@
 </tr>
 <tr>
 <td><img src="docs/imagens/relatorio.png" alt="Relatório na tela"><br><b>Relatório ao Presbitério (na tela)</b> — cada número calculado pode ser ajustado e fica salvo por ano.</td>
+<td><img src="docs/imagens/balancete.png" alt="Balancete"><br><b>Balancete do mês</b> — receitas e despesas por categoria, saldos por conta e assinaturas.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/nuvem-configuracoes.png" alt="Nuvem"><br><b>Nuvem (opcional)</b> — conta por e-mail ou Google, igrejas em vários computadores, convites e link de cadastro online.</td>
 <td></td>
 </tr>
 </table>
@@ -84,6 +92,34 @@ O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o p
 - **Segunda pasta de backup:** em **Configurações → Segunda pasta de backup**, escolha um pendrive, HD externo ou pasta sincronizada (OneDrive, Google Drive, Dropbox). O Rol copia a igreja para lá ao abri-la (se a última cópia tiver mais de 20 horas) e ao fechá-la ou sair do programa, quando houve alterações; mantém as 10 cópias mais recentes. As cópias são o arquivo cifrado — só abrem com a senha ou a chave de recuperação. O Painel avisa se a pasta não estiver configurada, disponível ou em dia.
 - **Igrejas de versões anteriores** (arquivos `.db` sem senha) aparecem na tela inicial como "Sem senha"; ao abrir, recebem uma senha, e o banco e as cópias antigas dela são cifrados (as versões em claro são apagadas).
 - **Importar:** um `.sipb` pede a senha (ou a chave de recuperação) daquele arquivo, que continuam valendo; um `.json`/`.db` vira uma igreja nova com senha e chave novas.
+
+- **Tesouraria e gabinete pastoral com senha própria:** cada área tem a sua senha (escolhida no primeiro acesso, com chave de recuperação mostrada uma vez) e é um banco cifrado **dentro** do arquivo da igreja. Quem tem só a senha da igreja não lê a tesouraria nem os aconselhamentos. A área fecha sozinha após 15 minutos sem uso; 5 senhas erradas seguidas pedem 30 segundos de espera.
+
+## Nuvem (opcional)
+
+Com a nuvem ligada (Firebase, plano gratuito — configuração única descrita em [docs/FIREBASE.md](docs/FIREBASE.md)):
+
+- **Conta:** e-mail e senha (com confirmação do e-mail) ou Google — nunca anônima. A sessão fica cifrada pelo sistema operacional.
+- **Igrejas por conta:** *Configurações → Nuvem → Ligar esta igreja à nuvem*. Em outro computador: entrar na conta → *Na sua nuvem → Baixar* → abrir **com a senha da igreja** (a proteção continua igual).
+- **Sincronização sem enxurrada:** depois de uma alteração, o Rol espera ~18 s sem novas alterações (no máximo 2 min de edição contínua) e envia uma versão nova. Sem internet, tudo continua funcionando e o envio acontece quando a conexão voltar; ao fechar o programa, o envio pendente é concluído.
+- **Quem mais está mexendo:** a tela mostra quem está com a igreja aberta e em que área ("Maria também está em Atas"). Se duas pessoas alterarem ao mesmo tempo, **nada é sobrescrito**: o Rol pede para escolher a versão e guarda a outra em `dados/backups`.
+- **Convites:** quem ligou a igreja convida por e-mail; a pessoa aceita ao entrar no Rol e também precisa da senha da igreja.
+- **Link de cadastro online:** `https://<projeto>.web.app/cadastro/#<igreja>` — o cadastro é cifrado no celular de quem preenche e **chega sozinho** à fila de *Cadastros recebidos* (a secretaria confere antes de aplicar). O formulário avulso (.html) gerado com o link aberto também envia direto.
+- **Regras de segurança** (`firestore.rules`): só contas confirmadas; cada conta só acessa as igrejas a que tem acesso; pedaços do arquivo com tamanho e versão conferidos; a caixa de entrada só aceita cadastros cifrados para aquela igreja. Testadas contra os emuladores oficiais a cada envio ao GitHub (*Actions → Nuvem*).
+
+## Tesouraria
+
+Contas (caixa, bancos, aplicações) com saldo inicial; receitas, despesas e transferências; dízimos e ofertas com contribuinte (busca no rol ou nome livre); conferência com o extrato; **fechamento do mês** (trava os lançamentos daquele mês); **balancete mensal** e **movimento do ano** para imprimir/PDF, com campos de assinatura; **contribuições por pessoa** e comprovante anual; planilha (CSV). Cada categoria indica a linha da parte IV do **Relatório ao Presbitério** (dízimos e ofertas, ofertas específicas, causas locais, sustento pastoral, missões, verba presbiterial, dízimo ao Supremo Concílio…): **Preencher com a tesouraria** completa a parte financeira do relatório. Valores guardados em centavos (sem erros de arredondamento).
+
+## Aconselhamentos (gabinete pastoral)
+
+Na *Área pastoral → Aconselhamentos*, protegida pela senha do gabinete: anotações em **esboço** (em preparo) ou **efetuadas** (já realizadas), ligadas a um ou mais membros do rol (ex.: um casal), a um visitante ou "soltas"; tema, conselheiro, anotações, encaminhamentos e próximo encontro. O aconselhamento efetuado entra no **histórico do membro** (ficha → *Cuidado pastoral → Aconselhamentos*, só com o gabinete aberto) e, se o conselheiro for ministro, conta nos atos pastorais **sem nome e sem assunto**. A ficha mostra também o **histórico completo de visitas** (plano de visitação e atos pastorais de visita).
+
+## Acessibilidade e desempenho
+
+- Contraste mínimo de 4,5:1 (WCAG AA) em todo texto; conferido com axe-core nas telas principais (0 violações A/AA).
+- Diálogos prendem o foco e o devolvem ao fechar; abas navegáveis por setas, Home e End; "Pular para o conteúdo"; rótulos em todos os campos; respeito a "reduzir movimento" do sistema.
+- Telas carregadas sob demanda: o código inicial da interface caiu de 645 KB para 351 KB.
 
 ## Registro de erros
 
@@ -146,7 +182,13 @@ electron/preload.cjs       ponte mínima entre a janela e o processo principal
 scripts/dev.mjs            npm run dev: compilação contínua da interface + Electron (sem servidor)
 scripts/seed.mjs           npm run seed (roda com o Node embutido no Electron)
 build/icon.svg|png|ico     marca do Rol (cruz sob arco ogival, sobre as linhas do rol) e ícones
-.github/workflows/         release.yml: gera os .exe e o AppImage no GitHub a cada tag v* e publica a Release
+.github/workflows/         release.yml (tag v*: .exe, AppImage e Release) · verificar.yml (tipos, testes e build a cada envio)
+                           · nuvem.yml (regras do Firestore contra os emuladores do Firebase)
+config/nuvem.json          configuração pública do Firebase (projeto, chave de API, cliente Google) — ver docs/FIREBASE.md
+firebase.json              Firestore (regras e índices), Hosting do formulário online e emuladores
+firestore.rules            regras de segurança da nuvem
+hosting/public/            página do formulário de cadastro online (gerada por npm run nuvem:publicar)
+tests-nuvem/               testes das regras e do cliente da nuvem (npm run test:nuvem, precisa de Java)
 docs/imagens/              capturas de tela (igreja de demonstração), capa e prévia para redes sociais
 docs/notas/<tag>.md        texto opcional que abre a página da Release daquela versão
 server/
@@ -158,6 +200,10 @@ server/
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
 ├── relatorio.js           relatório anual ao Presbitério (modelo CSM-IPB): cálculo, ajustes e totais
+├── areas.js               áreas com senha própria (tesouraria, gabinete): cofre, bloqueio, recuperação
+├── tesouraria/            esquema e categorias padrão da tesouraria
+├── gabinete/              esquema dos aconselhamentos
+├── nuvem/                 Firebase sem SDK: conta (e-mail/Google), Firestore REST, armazém, sincronização
 ├── caminho-dados.js       pasta de dados do aplicativo (AppData etc.)
 ├── db.js                  node:sqlite em memória, abrir/gravar cifrado, igrejas, transações
 ├── schema.sql             esquema (com gatilhos de imutabilidade)
@@ -174,19 +220,22 @@ server/
 │   └── datas.js
 └── rotas/                 membros (e busca), movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros,
                            importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes,
-                           visitacao, comunicacao, relatorio (anual ao Presbitério)
+                           visitacao, comunicacao, relatorio (anual ao Presbitério), areas, tesouraria, gabinete, nuvem
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
 ├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
 │                          Documentos, Funcoes, Pastoral, Visitacao, Comunicacao, RelatorioAnual, Aniversarios, Assembleias,
-│                          Configuracoes, Imprimir e ImprimirListas (papel A4 / PDF)
+│                          Configuracoes, Tesouraria, Aconselhamentos, Imprimir, ImprimirListas e ImprimirTesouraria (A4 / PDF)
 ├── components/            ui.tsx (primitivas), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
-│                          EmitirDocumento, EditorModelos, Protecao, AvisoProtecao, AvisoAtualizacao, Falha
+│                          EmitirDocumento, EditorModelos, Protecao, AvisoProtecao, AvisoAtualizacao, Falha, PortaoArea,
+│                          ContaNuvem, NuvemIgreja, StatusNuvem, HistoricoPastoral
 └── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas), relatorioAnual
 tests/regras.test.js       19 cenários (rol, governo, assembleia, pastoral, senha e cifra)
 tests/cadastros.test.js    5 cenários (família por vínculo, cadastro em aberto, formulário cifrado, fila)
 tests/sistema.test.js      2 cenários (migração da pasta de dados)
 tests/recursos.test.js     9 cenários (recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
 tests/v12.test.js          3 cenários (famílias e plano de visitação, lista para comunicação, relatório ao Presbitério)
+tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
+tests/v13-nuvem.test.js    11 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada)
 ```
 
 ## Busca de membros

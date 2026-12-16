@@ -17,7 +17,7 @@ import { derivarEstado } from './regras/situacao.js';
 import { pastaDadosPadrao } from './caminho-dados.js';
 import {
   gerarSenha, formatarSenha, cifrarV2, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario,
-  novaSessao, comRecuperacao, temRecuperacao, gerarChaveRecuperacao,
+  novaSessao, comRecuperacao, temRecuperacao, gerarChaveRecuperacao, abrirComChaveDados,
 } from './cripto.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,12 +27,25 @@ export const DIR_PERFIS = path.join(DIR_DADOS, 'perfis');
 export const DIR_BACKUPS = path.join(DIR_DADOS, 'backups');
 const ARQ_ULTIMO = path.join(DIR_DADOS, 'perfil-ativo.txt');
 const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-export const VERSAO_ESQUEMA = 4;
+export const VERSAO_ESQUEMA = 5;
 export const EXT = '.sipb';
 
 let conexao = null;
 let perfilAtivo = null;
 let sessao = null; // { chaveDados, cofres } — chave do banco aberto; nunca vai para o disco em claro
+
+// Quem precisa saber que a igreja vai ser fechada ou trocada (áreas com senha própria, nuvem).
+const ouvintesFechar = [];
+export const aoFecharIgreja = (fn) => ouvintesFechar.push(fn);
+function avisarFechamento() {
+  for (const fn of ouvintesFechar) {
+    try {
+      fn(perfilAtivo);
+    } catch {
+      /* um ouvinte nunca impede o fechamento */
+    }
+  }
+}
 
 export function iniciar() {
   for (const d of [DIR_DADOS, DIR_PERFIS, DIR_BACKUPS]) fs.mkdirSync(d, { recursive: true });
@@ -239,11 +252,52 @@ export function listarPerfis() {
 /** Grava a igreja aberta, cifrada, de forma atômica (arquivo temporário + renomear). */
 export function persistir() {
   if (!conexao) return;
-  const destino = arquivoProtegido(perfilAtivo);
-  const tmp = `${destino}.tmp`;
-  fs.writeFileSync(tmp, cifrarV2(Buffer.from(conexao.serialize()), sessao));
-  fs.renameSync(tmp, destino);
+  gravarAtomico(arquivoProtegido(perfilAtivo), cifrarV2(Buffer.from(conexao.serialize()), sessao));
   fs.writeFileSync(arquivoInfo(perfilAtivo), JSON.stringify(resumoDe(conexao), null, 2));
+}
+
+function gravarAtomico(destino, buf) {
+  const tmp = `${destino}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, destino);
+}
+
+/** Bytes cifrados da igreja como estão no disco (o que a nuvem guarda). */
+export function arquivoCifradoDe(id) {
+  const arq = arquivoProtegido(id);
+  return fs.existsSync(arq) ? fs.readFileSync(arq) : null;
+}
+
+/**
+ * Grava uma igreja recebida já cifrada (ex.: baixada da nuvem) sem abri-la.
+ * O resumo da tela inicial fica só com o nome até a igreja ser aberta com a senha.
+ */
+export function gravarArquivoCifrado(id, buf, resumo = {}) {
+  if (!ehArquivoProtegido(buf)) throw erro(422, 'O arquivo recebido não é uma igreja protegida do Rol.');
+  if (perfilAtivo === id) throw erro(409, 'Feche a igreja antes de substituir o arquivo.');
+  gravarAtomico(arquivoProtegido(id), buf);
+  const anterior = fs.existsSync(arquivoInfo(id)) ? lerInfo(id) : {};
+  fs.writeFileSync(arquivoInfo(id), JSON.stringify({ ...anterior, ...resumo }, null, 2));
+}
+
+/**
+ * Troca o conteúdo da igreja ABERTA por uma versão cifrada recebida (ex.: da nuvem).
+ * Funciona sem pedir a senha quando o arquivo usa a mesma chave de dados (o caso normal);
+ * retorna false se a chave mudou (ex.: a senha foi trocada em outro computador) — aí é
+ * preciso fechar a igreja e abri-la de novo com a senha.
+ */
+export function aplicarArquivoCifrado(buf) {
+  db();
+  const aberto = abrirComChaveDados(buf, sessao.chaveDados);
+  if (!aberto) return false;
+  const nova = bancoEmMemoria(aberto.dados);
+  avisarFechamento();
+  conexao.close();
+  conexao = nova;
+  sessao = aberto.sessao;
+  gravarAtomico(arquivoProtegido(perfilAtivo), buf);
+  fs.writeFileSync(arquivoInfo(perfilAtivo), JSON.stringify(resumoDe(conexao), null, 2));
+  return true;
 }
 
 function assumir(id, c, novaSes) {
@@ -330,6 +384,7 @@ export function substituirConteudo(imagem) {
   const senha = senhaAtual();
   const nova = bancoEmMemoria(imagem);
   definirMeta(nova, 'senha', senha);
+  avisarFechamento();
   conexao.close();
   conexao = nova;
   persistir();
@@ -373,6 +428,7 @@ export { ehArquivoProtegido };
 
 export function fecharConexao() {
   if (conexao) {
+    avisarFechamento();
     try {
       persistir();
     } finally {

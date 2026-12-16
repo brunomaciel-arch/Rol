@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Esta página não se conecta a nada: sem rede, sem formulário enviado, sem recursos externos. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src __CONECTAR__; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
@@ -196,6 +196,7 @@
       <button type="button" class="botao" id="baixar">Baixar o arquivo</button>
       <button type="button" class="botao fantasma" id="copiar">Copiar como texto (para colar numa mensagem)</button>
     </div>
+    <p class="aviso" id="aviso-envio" hidden>Não foi possível enviar direto agora (sem internet?). Entregue o arquivo à secretaria por um dos botões acima.</p>
     <ol class="passos" id="passos"></ol>
     <button type="button" class="botao fantasma" id="novo">Preencher outro cadastro</button>
   </div>
@@ -209,7 +210,9 @@
 
 <script>
 'use strict';
-const CFG = /*__CONFIG__*/null;
+let CFG = /*__CONFIG__*/null;
+// Página publicada no Firebase Hosting do Rol: { projectId, apiKey } — a igreja vem do link (#identificador).
+const HOSPEDADO = /*__HOSPEDADO__*/null;
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...filhos) => {
@@ -232,6 +235,33 @@ function falhar(msg) {
 }
 
 // ------------------------------------------------------------------ início
+const baseNuvem = (n) => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(n.projectId)}/databases/(default)/documents`;
+
+async function carregarHospedado() {
+  $('#form').hidden = true;
+  const gid = decodeURIComponent(location.hash.slice(1)).replace(/[^A-Za-z0-9]/g, '');
+  if (!gid) return falhar('Link incompleto. Peça à secretaria da igreja o link de cadastro.');
+  try {
+    const r = await fetch(`${baseNuvem(HOSPEDADO)}/formularios/${gid}?key=${encodeURIComponent(HOSPEDADO.apiKey)}`);
+    if (r.status === 404) return falhar('Este link de cadastro não existe mais. Peça o link atual à secretaria da igreja.');
+    if (!r.ok) throw new Error(String(r.status));
+    const f = (await r.json()).fields || {};
+    const v = (k) => (f[k] ? f[k].stringValue ?? f[k].booleanValue : null);
+    if (v('aberto') !== true) return falhar('O cadastro online desta igreja está fechado no momento. Fale com a secretaria.');
+    const imp = String(v('impressao') || '');
+    CFG = { igreja: v('nome'), igrejaNome: v('nome'), chave: v('chave'), impressao: imp, impressaoFormatada: (imp.match(/.{1,4}/g) || []).join('-'), perfil: 'online', nuvem: { projectId: HOSPEDADO.projectId, apiKey: HOSPEDADO.apiKey, gid } };
+    document.title = `Cadastro de membros · ${CFG.igrejaNome}`;
+    $('#form').hidden = false;
+    iniciar();
+  } catch {
+    falhar('Não foi possível carregar o formulário agora (sem internet?). Tente de novo em instantes.');
+  }
+}
+
+if (!CFG && HOSPEDADO) carregarHospedado();
+else iniciar();
+
+function iniciar() {
 if (!CFG || !CFG.chave) {
   falhar('Este formulário está incompleto. Peça à secretaria da igreja um novo formulário gerado pelo aplicativo.');
   $('#form').hidden = true;
@@ -250,6 +280,7 @@ if (!CFG || !CFG.chave) {
     falhar('Este navegador não permite gerar o arquivo protegido aqui. Abra este formulário no Chrome, Edge, Firefox ou Safari atualizados (se veio por WhatsApp, use “Abrir com…” e escolha um navegador).');
     $('#gerar').disabled = true;
   }
+}
 }
 for (const i of document.querySelectorAll('input[type=date]')) i.max = hoje();
 
@@ -444,6 +475,18 @@ form.addEventListener('submit', async (ev) => {
     const env = await cifrar(payload);
     const slug = String(CFG.perfil || 'igreja').replace(/[^a-z0-9-]/gi, '').slice(0, 30);
     arquivo = { nome: `cadastro-${slug}-${hoje()}-${payload.envio.slice(0, 6)}.sipc`, texto: JSON.stringify(env) };
+    if (CFG.nuvem) {
+      botao.textContent = 'Enviando…';
+      try {
+        await enviarNuvem(env);
+        sujo = false;
+        mostrarEnviado();
+        return;
+      } catch {
+        // Sem internet (ou link fechado): entrega pelo arquivo, como antes.
+        $('#aviso-envio').hidden = false;
+      }
+    }
     mostrarPronto();
   } catch (e) {
     falhar('Não foi possível gerar o arquivo neste navegador: ' + (e && e.message ? e.message : e));
@@ -466,6 +509,33 @@ function arquivoParaCompartilhar() {
   // Alguns celulares só compartilham tipos conhecidos: tenta .sipc e, se recusado, .txt.
   const opcoes = [new File([arquivo.texto], arquivo.nome, { type: 'application/octet-stream' }), new File([arquivo.texto], arquivo.nome.replace(/\.sipc$/, '.txt'), { type: 'text/plain' })];
   return opcoes.find((f) => navigator.canShare && navigator.canShare({ files: [f] })) || null;
+}
+
+/** Deposita o cadastro (já cifrado) na caixa de entrada da igreja na nuvem do Rol. */
+async function enviarNuvem(env) {
+  const n = CFG.nuvem;
+  const nome = `projects/${n.projectId}/databases/(default)/documents/igrejas/${n.gid}/cadastros/${env.envio}`;
+  const s = (x) => ({ stringValue: String(x) });
+  const corpo = {
+    writes: [{
+      update: { name: nome, fields: { formato: s(env.formato), versao: { integerValue: '1' }, igreja: s(env.igreja), envio: s(env.envio), chave: s(env.chave), iv: s(env.iv), dados: s(env.dados) } },
+      currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'recebido_em', setToServerValue: 'REQUEST_TIME' }],
+    }],
+  };
+  const r = await fetch(`${baseNuvem(n)}:commit?key=${encodeURIComponent(n.apiKey)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error(`envio ${r.status}`);
+}
+
+function mostrarEnviado() {
+  form.hidden = true;
+  $('#falha').hidden = true;
+  $('#pronto').hidden = false;
+  $('#pronto h2').textContent = 'Cadastro enviado';
+  $('#pronto .igreja').textContent = 'Seu cadastro chegou à secretaria da igreja, protegido. Ela confere os dados antes de registrá-los.';
+  $('#pronto .acoes').hidden = true;
+  $('#passos').replaceChildren();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function mostrarPronto() {

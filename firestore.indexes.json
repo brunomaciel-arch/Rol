@@ -1,0 +1,9 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "partes", "fieldPath": "dados", "indexes": [] },
+    { "collectionGroup": "cadastros", "fieldPath": "dados", "indexes": [] },
+    { "collectionGroup": "cadastros", "fieldPath": "chave", "indexes": [] },
+    { "collectionGroup": "formularios", "fieldPath": "chave", "indexes": [] }
+  ]
+}

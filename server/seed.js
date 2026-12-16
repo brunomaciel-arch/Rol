@@ -8,6 +8,9 @@ import { iniciar, criarPerfil, db, fecharConexao, DIR_DADOS } from './db.js';
 import { hojeISO, somarMeses, somarAnos, somarDias } from './regras/datas.js';
 
 const HOJE = hojeISO();
+// Senhas das áreas protegidas da igreja de DEMONSTRAÇÃO (anotadas em SENHA-DEMONSTRACAO.txt).
+const SENHA_TESOURARIA = 'Tesouraria#Demo2026';
+const SENHA_GABINETE = 'Gabinete#Demo2026';
 const dataBRseed = (iso) => iso.split('-').reverse().join('/');
 const ANO = Number(HOJE.slice(0, 4));
 const MES = HOJE.slice(5, 7);
@@ -328,13 +331,50 @@ c.exec('COMMIT');
     // Dados cadastrais da igreja e parte do relatório ao Presbitério (fictícios).
     await pedir('PUT', '/sistema/igreja', { bairro: 'Centro', cep: '13010-000', telefone: '(19) 3200-0000', email: 'secretaria@ipdemo.example', data_organizacao: '1952-03-16' });
     await pedir('PUT', `/relatorio-anual/${ANO}`, { valores: { pontos_pregacao: 1, saldo_anterior: 18250.4, rec_dizimos: 412300, rec_especificas: 38900, desp_causas_locais: 196400, desp_sustento: 118000, desp_missoes: 24000, desp_evangelismo: 9800, desp_patrimonio: 31000, desp_verba_presbiterial: 8200, desp_dizimo_sc: 41230, saldo_seguinte: 40820.4, dizimo_dizimos: 'sim', tem_planejamento: 'sim' } });
+
+    // Tesouraria (senha própria) com um ano de movimento fictício.
+    await pedir('POST', '/areas/tesouraria/criar', { senha: SENHA_TESOURARIA });
+    const contaBanco = (await pedir('POST', '/tesouraria/contas', { nome: 'Banco do Brasil — conta corrente', tipo: 'banco', banco: 'Banco do Brasil', saldo_inicial: 1825040, data_saldo_inicial: `${ANO - 1}-12-31` })).id;
+    const contas = await pedir('GET', '/tesouraria/contas');
+    const caixa = contas.find((x) => x.tipo === 'caixa').id;
+    const { categorias } = await pedir('GET', '/tesouraria/categorias');
+    const cat = (n) => categorias.find((x) => x.nome === n).id;
+    const dizimistas = [jose, marta, samuel, ruth, andre, debora, elias, tiago, natanael, filipe];
+    const lanc = (corpo) => pedir('POST', '/tesouraria/lancamentos', corpo);
+    const ultimoMes = Number(MES);
+    for (let m = 1; m <= ultimoMes; m++) {
+      const d = (dia) => `${ANO}-${String(m).padStart(2, '0')}-${String(Math.min(dia, m === ultimoMes ? Math.max(1, Number(HOJE.slice(8, 10))) : 28)).padStart(2, '0')}`;
+      for (const [i, p] of dizimistas.entries()) {
+        if ((i + m) % 7 === 0) continue;
+        await lanc({ data: d(5 + (i % 3)), tipo: 'receita', valor: 38000 + i * 9000 + (m % 3) * 1000, conta_id: contaBanco, categoria_id: cat('Dízimos'), pessoa_id: p, forma: i % 2 ? 'pix' : 'transferencia', conciliado: m < ultimoMes });
+      }
+      for (const dom of [7, 14, 21, 28]) await lanc({ data: d(dom), tipo: 'receita', valor: 42000 + ((dom * m) % 9) * 3100, conta_id: caixa, categoria_id: cat('Ofertas dos cultos'), descricao: 'Ofertas do culto de domingo', forma: 'dinheiro', conciliado: m < ultimoMes });
+      await lanc({ data: d(12), tipo: 'receita', valor: 15000 + m * 700, conta_id: caixa, categoria_id: cat('Ofertas missionárias'), descricao: 'Oferta missionária do mês', forma: 'dinheiro' });
+      await lanc({ data: d(26), tipo: 'transferencia', valor: 160000, conta_id: caixa, conta_destino_id: contaBanco, descricao: 'Depósito das ofertas' });
+      await lanc({ data: d(5), tipo: 'despesa', valor: 520000, conta_id: contaBanco, categoria_id: cat('Côngruas e sustento pastoral'), descricao: 'Côngrua do pastor', forma: 'transferencia', conciliado: m < ultimoMes });
+      await lanc({ data: d(10), tipo: 'despesa', valor: 38000 + m * 900, conta_id: contaBanco, categoria_id: cat('Água, energia, telefone e internet'), descricao: 'Contas de consumo', forma: 'boleto', documento: `NF ${4100 + m}`, conciliado: m < ultimoMes });
+      await lanc({ data: d(15), tipo: 'despesa', valor: 90000, conta_id: contaBanco, categoria_id: cat('Missões e missionários'), descricao: 'Sustento missionário (JMN)', forma: 'pix', conciliado: m < ultimoMes });
+      await lanc({ data: d(20), tipo: 'despesa', valor: 21000, conta_id: contaBanco, categoria_id: cat('Dízimo ao Supremo Concílio'), descricao: 'Dízimo ao SC', forma: 'boleto' });
+      if (m % 3 === 0) await lanc({ data: d(18), tipo: 'despesa', valor: 82000, conta_id: contaBanco, categoria_id: cat('Verba presbiterial'), descricao: 'Verba presbiterial do trimestre', forma: 'pix' });
+      if (m < ultimoMes - 1) await pedir('POST', '/tesouraria/fechamentos', { mes: `${ANO}-${String(m).padStart(2, '0')}` });
+    }
+    await pedir('POST', '/areas/tesouraria/fechar');
+
+    // Gabinete pastoral (senha própria): aconselhamentos fictícios.
+    await pedir('POST', '/areas/gabinete/criar', { senha: SENHA_GABINETE });
+    const pastorId = (await pedir('GET', '/gabinete/conselheiros')).find((x) => x.oficio === 'ministro')?.id ?? null;
+    await pedir('POST', '/gabinete/aconselhamentos', { status: 'efetuado', data: somarDias(HOJE, -20), tema: 'Preparação para o casamento', vinculo: 'membros', pessoas: [gabriel], conselheiro_oficio_id: pastorId, anotacoes: 'Primeiro encontro do curso de noivos (texto fictício de demonstração).', encaminhamentos: 'Próximos encontros quinzenais.', proximo_encontro: somarDias(HOJE, 10) });
+    await pedir('POST', '/gabinete/aconselhamentos', { status: 'efetuado', data: somarDias(HOJE, -45), tema: 'Luto', vinculo: 'membros', pessoas: [jose, marta], conselheiro_oficio_id: pastorId, anotacoes: 'Visita ao casal após o falecimento de familiar (texto fictício).' });
+    await pedir('POST', '/gabinete/aconselhamentos', { status: 'esboco', tema: 'Orientação vocacional', vinculo: 'membros', pessoas: [filipe], conselheiro_oficio_id: pastorId, anotacoes: 'Pontos para conversar (rascunho).' });
+    await pedir('POST', '/gabinete/aconselhamentos', { status: 'efetuado', data: somarDias(HOJE, -8), tema: 'Primeiro contato', vinculo: 'visitante', visitante_nome: 'Visitante do culto de domingo', anotacoes: 'Conversa após o culto (texto fictício).' });
+    await pedir('POST', '/areas/gabinete/fechar');
   } catch (e) {
-    console.warn('Dados de demonstração (funções, documentos, atas, visitação) incompletos:', e.message);
+    console.warn('Dados de demonstração (funções, documentos, atas, visitação, tesouraria) incompletos:', e.message);
   }
 }
 fecharConexao(); // grava, cifrado
 const arqSenha = path.join(DIR_DADOS, 'SENHA-DEMONSTRACAO.txt');
-fs.writeFileSync(arqSenha, `Igreja de demonstração (dados fictícios): ${id}\nSenha: ${senha}\nChave de recuperação: ${recuperacao}\n`);
+fs.writeFileSync(arqSenha, `Igreja de demonstração (dados fictícios): ${id}\nSenha: ${senha}\nChave de recuperação: ${recuperacao}\nSenha da tesouraria: ${SENHA_TESOURARIA}\nSenha do gabinete pastoral: ${SENHA_GABINETE}\n`);
 console.log(`\n  ✦ Igreja de demonstração criada: ${id}`);
 console.log(`    Senha: ${senha}`);
 console.log(`    (anotada também em ${arqSenha})\n`);

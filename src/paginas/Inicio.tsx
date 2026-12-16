@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Upload, MapPin, Users, Trash2, ArrowRight, HardDrive, Church, Loader2, Lock, LockOpen } from 'lucide-react';
+import { Plus, Upload, MapPin, Users, Trash2, ArrowRight, HardDrive, Church, Loader2, Lock, LockOpen, Cloud, CloudDownload, MailOpen } from 'lucide-react';
 import { api, ApiErro, ehArquivoProtegido } from '../lib/api';
 import { PedirSenha, SenhaGerada, type MotivoSenha } from '../components/Senha';
 import { useApp, useToast } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
 import { Botao, Campo, Dialogo, Entrada, Selo, cx } from '../components/ui';
 import { Marca } from '../components/Marca';
+import { ChipConta, DialogoConta } from '../components/ContaNuvem';
+import { useNuvem, type EstadoNuvem } from '../lib/nuvem';
 
 interface Perfil {
   id: string;
@@ -15,8 +17,8 @@ interface Perfil {
   uf: string | null;
   presbiterio: string | null;
   ultimoAcesso: string | null;
-  comungantes: number;
-  naoComungantes: number;
+  comungantes?: number;
+  naoComungantes?: number;
   tamanho: number;
   ultimoUsado: boolean;
   ilegivel?: boolean;
@@ -44,11 +46,16 @@ export function Inicio() {
   const [senhaGerada, setSenhaGerada] = useState<{ senha: string; recuperacao?: string | null; nome: string; motivo: MotivoSenha } | null>(null);
   const [confirmacao, setConfirmacao] = useState('');
   const arquivo = useRef<HTMLInputElement>(null);
+  const { estado: nuvem, setEstado: setNuvem } = useNuvem();
+  const [dialogoConta, setDialogoConta] = useState(false);
+  const [locais, setLocais] = useState<Record<string, { minha: boolean; pendente: boolean; removida: boolean }>>({});
+  const contaPronta = !!nuvem?.conta?.verificado;
 
   const carregar = () =>
     api.get<Resposta>('/sistema/perfis').then((r) => {
       setDados(r);
-      if (!r.perfis.length) setCriando(true);
+      if (!r.perfis.length && !contaPronta) setCriando(true);
+      api.get<typeof locais>('/nuvem/locais').then(setLocais).catch(() => setLocais({}));
     });
 
   useEffect(() => {
@@ -142,6 +149,9 @@ export function Inicio() {
   return (
     <div className="min-h-full bg-[radial-gradient(ellipse_at_top,_#1e1a12_0%,_#121212_55%)]">
       <div className="mx-auto max-w-5xl px-8 pt-16 pb-12">
+        <div className="-mt-8 mb-6 flex min-h-9 justify-end">
+          <ChipConta estado={nuvem} aoEntrar={() => setDialogoConta(true)} aoMudar={(e) => { setNuvem(e); carregar(); }} />
+        </div>
         {/* Marca */}
         <header className="mb-12 flex flex-col items-center text-center">
           <div className="mb-6 flex size-24 items-center justify-center rounded-3xl border border-ouro-600/40 bg-carvao-800 shadow-xl shadow-black/50">
@@ -173,10 +183,7 @@ export function Inicio() {
                   {dados.perfis.map((p) => (
                     <div
                       key={p.id}
-                      role="button"
-                      tabIndex={0}
                       onClick={() => !p.ilegivel && abrir(p)}
-                      onKeyDown={(e) => e.key === 'Enter' && !p.ilegivel && abrir(p)}
                       className={cx(
                         'group relative cursor-pointer rounded-xl border bg-carvao-800/70 p-5 text-left transition-all',
                         p.ultimoUsado ? 'border-ouro-600/40' : 'border-carvao-700',
@@ -190,14 +197,23 @@ export function Inicio() {
                         </div>
                         <div className="min-w-0 flex-1">
                           {p.ultimoUsado && <Selo tom="ouro" className="mb-1.5">última usada</Selo>}
-                          <h2 className="line-clamp-2 font-display text-2xl leading-tight font-semibold text-white" title={p.nome}>{p.nome}</h2>
+                          <h2 className="line-clamp-2 font-display text-2xl leading-tight font-semibold text-white" title={p.nome}>
+                            <button type="button" disabled={p.ilegivel} onClick={(e) => { e.stopPropagation(); abrir(p); }} className="text-left focus:outline-none focus-visible:underline focus-visible:decoration-ouro-500 after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ouro-500/70">
+                              {p.nome}
+                            </button>
+                          </h2>
+                          {locais[p.id] && !locais[p.id].removida && (
+                            <Selo tom={locais[p.id].minha ? 'info' : 'neutro'} className="mt-1.5">
+                              <Cloud className="size-3" aria-hidden /> {locais[p.id].minha ? (locais[p.id].pendente ? 'na nuvem · alterações a enviar' : 'na nuvem') : 'ligada a outra conta'}
+                            </Selo>
+                          )}
                           <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-chumbo-400">
                             <MapPin className="size-3" />
                             {[p.cidade && `${p.cidade}${p.uf ? ' – ' + p.uf : ''}`, p.presbiterio].filter(Boolean).join(' · ') || 'Local não informado'}
                           </p>
                           <div className="mt-4 flex items-center gap-5 text-xs text-chumbo-400">
-                            <span className="flex items-center gap-1.5"><Users className="size-3.5 text-chumbo-500" /><b className="font-display text-base font-semibold text-chumbo-200">{p.comungantes}</b> comungantes</span>
-                            <span><b className="font-display text-base font-semibold text-chumbo-200">{p.naoComungantes}</b> não comungantes</span>
+                            <span className="flex items-center gap-1.5"><Users className="size-3.5 text-chumbo-500" /><b className="font-display text-base font-semibold text-chumbo-200">{p.comungantes ?? '—'}</b> comungantes</span>
+                            <span><b className="font-display text-base font-semibold text-chumbo-200">{p.naoComungantes ?? '—'}</b> não comungantes</span>
                           </div>
                           <p className="mt-2 flex items-center gap-1.5 text-[11px] text-chumbo-500">
                             {p.protegido ? (
@@ -205,7 +221,7 @@ export function Inicio() {
                             ) : (
                               <><LockOpen className="size-3 text-amber-400" /> <span className="text-amber-300/90">Sem senha (versão anterior) — será protegida ao abrir</span></>
                             )}
-                            <span>· {p.ilegivel ? 'Arquivo ilegível' : `Aberta ${tempoDesde(p.ultimoAcesso)}`} · {bytes(p.tamanho)}</span>
+                            <span>· {p.ilegivel ? 'Arquivo ilegível' : p.ultimoAcesso ? `Aberta ${tempoDesde(p.ultimoAcesso)}` : 'Ainda não aberta neste computador'} · {bytes(p.tamanho)}</span>
                           </p>
                         </div>
                         <ArrowRight className="mt-2 size-4 text-chumbo-600 transition-colors group-hover:text-ouro-400" />
@@ -216,7 +232,7 @@ export function Inicio() {
                           setRemover(p);
                           setConfirmacao('');
                         }}
-                        className="absolute right-3 bottom-3 rounded p-1.5 text-chumbo-600 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-carvao-700 hover:text-red-400"
+                        className="absolute right-3 bottom-3 z-10 rounded p-1.5 text-chumbo-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-carvao-700 hover:text-red-400"
                         title="Remover igreja"
                         aria-label={`Remover ${p.nome}`}
                       >
@@ -227,6 +243,8 @@ export function Inicio() {
                 </div>
               </section>
             )}
+
+            {contaPronta && <NaNuvem aoBaixar={(id, nome) => { carregar(); setPedirSenha({ id, nome, protegido: true } as Perfil); }} />}
 
             {/* Criação */}
             {criando && (
@@ -259,12 +277,14 @@ export function Inicio() {
             )}
 
             <footer className="mt-14 flex items-center justify-center gap-2 text-[11px] text-chumbo-500">
-              <HardDrive className="size-3.5 text-ouro-600" />
-              Sem internet · dados cifrados, somente neste computador · <span className="font-mono">{dados.pasta}</span>
+              <HardDrive className="size-3.5 text-ouro-600" aria-hidden />
+              {contaPronta ? 'Funciona sem internet · dados cifrados neste computador e, cifrados, na sua nuvem' : 'Sem internet · dados cifrados, somente neste computador'} · <span className="font-mono">{dados.pasta}</span>
             </footer>
           </>
         )}
       </div>
+
+      <DialogoConta aberto={dialogoConta} aoFechar={() => setDialogoConta(false)} estado={nuvem} aoMudar={(e: EstadoNuvem) => { setNuvem(e); carregar(); }} />
 
       <input ref={arquivo} type="file" accept=".sipb,.db,.sqlite,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importar(f); }} />
 
@@ -321,5 +341,75 @@ export function Inicio() {
         </Campo>
       </Dialogo>
     </div>
+  );
+}
+
+interface IgrejaNuvem {
+  gid: string;
+  nome: string;
+  papel: 'dono' | 'editor' | null;
+  versao: number;
+  tamanho: number;
+  atualizado_em: string | null;
+  atualizado_por: string | null;
+  local: string | null;
+}
+
+/** Igrejas da conta que ainda não estão neste computador, e convites recebidos. */
+function NaNuvem({ aoBaixar }: { aoBaixar: (id: string, nome: string) => void }) {
+  const toast = useToast();
+  const [dados, setDados] = useState<{ igrejas: IgrejaNuvem[]; convites: { gid: string; nome: string; dono_email: string | null }[] } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const carregar = () => api.get<typeof dados>('/nuvem/igrejas').then((d) => { setDados(d); setErro(null); }).catch((e: ApiErro) => setErro(e.message));
+  useEffect(() => {
+    carregar();
+  }, []);
+  const fazer = async (gid: string, fn: () => Promise<void>) => {
+    setOcupado(gid);
+    try {
+      await fn();
+    } catch (e) {
+      toast('erro', (e as ApiErro).message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+  if (erro) return <p className="mt-8 text-center text-xs text-amber-300">{erro}</p>;
+  const fora = dados?.igrejas.filter((i) => !i.local) ?? [];
+  if (!dados || (!fora.length && !dados.convites.length)) return null;
+  return (
+    <section className="mt-10" aria-labelledby="titulo-nuvem">
+      <p id="titulo-nuvem" className="rotulo-secao mb-1">Na sua nuvem</p>
+      <p className="mb-4 text-xs text-chumbo-500">Igrejas da sua conta que ainda não estão neste computador. Depois de baixar, abra com a senha da igreja.</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {dados.convites.map((c) => (
+          <div key={c.gid} className="flex items-center gap-3 rounded-xl border border-sky-900/60 bg-sky-950/20 p-4">
+            <MailOpen className="size-5 shrink-0 text-sky-300" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-lg font-semibold text-white">{c.nome}</p>
+              <p className="text-xs text-chumbo-400">Convite{c.dono_email ? ` de ${c.dono_email}` : ''}</p>
+            </div>
+            <Botao tamanho="sm" variante="fantasma" disabled={!!ocupado} onClick={() => fazer(c.gid, async () => { await api.post(`/nuvem/convites/${c.gid}/recusar`); await carregar(); })}>Recusar</Botao>
+            <Botao tamanho="sm" variante="primario" carregando={ocupado === c.gid} onClick={() => fazer(c.gid, async () => { await api.post(`/nuvem/convites/${c.gid}/aceitar`); toast('ok', `Convite aceito: ${c.nome}.`); await carregar(); })}>Aceitar</Botao>
+          </div>
+        ))}
+        {fora.map((i) => (
+          <div key={i.gid} className="flex items-center gap-3 rounded-xl border border-carvao-700 bg-carvao-800/70 p-4">
+            <Cloud className="size-5 shrink-0 text-sky-300" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-lg font-semibold text-white">{i.nome}</p>
+              <p className="text-xs text-chumbo-400">{bytes(i.tamanho)} · atualizada {tempoDesde(i.atualizado_em)}{i.atualizado_por ? ` em ${i.atualizado_por}` : ''}</p>
+            </div>
+            <Botao tamanho="sm" carregando={ocupado === i.gid} onClick={() => fazer(i.gid, async () => {
+              const r = await api.post<{ id: string; nome: string }>(`/nuvem/igrejas/${i.gid}/baixar`);
+              toast('ok', `“${r.nome}” baixada. Digite a senha da igreja para abrir.`);
+              await carregar();
+              aoBaixar(r.id, r.nome);
+            })}><CloudDownload className="size-4" /> Baixar</Botao>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

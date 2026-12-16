@@ -59,6 +59,16 @@ export function derivarChave(senha, sal) {
   return crypto.scryptSync(normalizarSenha(senha), sal, 32, SCRYPT);
 }
 
+/**
+ * Senha escolhida pela própria pessoa (tesouraria, gabinete pastoral): diferencia maiúsculas e
+ * minúsculas e aceita símbolos — só unifica a forma Unicode (acentos digitados de jeitos diferentes).
+ */
+export const normalizarSenhaLivre = (senha) => String(senha ?? '').normalize('NFKC');
+
+function derivarChaveLivre(senha, sal) {
+  return crypto.scryptSync(normalizarSenhaLivre(senha), sal, 32, SCRYPT);
+}
+
 export function novoSal() {
   return crypto.randomBytes(16);
 }
@@ -68,6 +78,14 @@ export function ehArquivoProtegido(buf) {
 }
 
 const versaoDe = (buf) => (ehArquivoProtegido(buf) ? buf[4] : null);
+
+export function cifrarGcm(chave, dados) {
+  return gcm(chave, dados);
+}
+
+export function decifrarGcm(chave, iv, tag, corpo) {
+  return desgcm(chave, iv, tag, corpo);
+}
 
 function gcm(chave, dados) {
   const iv = crypto.randomBytes(12);
@@ -106,16 +124,21 @@ export function decifrar(buf, chave) {
 }
 
 // ---------------------------------------------------------------- formato v2 (cofres)
-/** Cofre: a chave de dados cifrada com um segredo (senha ou chave de recuperação). */
-export function criarCofre(tipo, segredo, chaveDados) {
+/**
+ * Cofre: a chave de dados cifrada com um segredo (senha ou chave de recuperação).
+ * modo 'livre': senha escolhida pela pessoa (ver normalizarSenhaLivre); sem modo: senha gerada pelo Rol.
+ */
+export function criarCofre(tipo, segredo, chaveDados, modo = null) {
   const sal = novoSal();
-  const { iv, tag, corpo } = gcm(derivarChave(segredo, sal), chaveDados);
-  return { tipo, sal: sal.toString('base64'), iv: iv.toString('base64'), tag: tag.toString('base64'), chave: corpo.toString('base64') };
+  const k = modo === 'livre' ? derivarChaveLivre(segredo, sal) : derivarChave(segredo, sal);
+  const { iv, tag, corpo } = gcm(k, chaveDados);
+  return { tipo, ...(modo ? { modo } : {}), sal: sal.toString('base64'), iv: iv.toString('base64'), tag: tag.toString('base64'), chave: corpo.toString('base64') };
 }
 
 function abrirCofre(cofre, segredo) {
   try {
-    const k = derivarChave(segredo, Buffer.from(cofre.sal, 'base64'));
+    const sal = Buffer.from(cofre.sal, 'base64');
+    const k = cofre.modo === 'livre' ? derivarChaveLivre(segredo, sal) : derivarChave(segredo, sal);
     return desgcm(k, Buffer.from(cofre.iv, 'base64'), Buffer.from(cofre.tag, 'base64'), Buffer.from(cofre.chave, 'base64'));
   } catch {
     return null;
@@ -134,6 +157,51 @@ export function comRecuperacao(sessao, chaveRecuperacao) {
 }
 
 export const temRecuperacao = (sessao) => !!sessao?.cofres?.some((c) => c.tipo === 'recuperacao');
+
+/** Sessão nova protegida por uma senha escolhida pela pessoa (áreas com senha própria). */
+export function novaSessaoLivre(senha) {
+  const chaveDados = crypto.randomBytes(32);
+  return { chaveDados, cofres: [criarCofre('senha', senha, chaveDados, 'livre')] };
+}
+
+/** Troca a senha (livre) de uma sessão, mantendo a chave de dados e o cofre de recuperação. */
+export function comSenhaLivre(sessao, senha) {
+  return { ...sessao, cofres: [...sessao.cofres.filter((c) => c.tipo !== 'senha'), criarCofre('senha', senha, sessao.chaveDados, 'livre')] };
+}
+
+/**
+ * Abre um arquivo v2 tentando só os cofres dos tipos indicados (ex.: ['senha'] ou ['recuperacao']).
+ * Retorna { dados, sessao, via } ou lança "senha incorreta".
+ */
+export function abrirComCofre(buf, segredo, tipos) {
+  if (!String(segredo ?? '').trim()) throw erroSenha(401, 'Informe a senha.', 'SENHA_INCORRETA');
+  if (versaoDe(buf) !== VERSAO2) throw erroSenha(422, 'Dados protegidos em formato não reconhecido.');
+  const { cofres, iv, tag, corpo } = lerV2(buf);
+  for (const cofre of cofres.filter((c) => tipos.includes(c.tipo))) {
+    const chaveDados = abrirCofre(cofre, segredo);
+    if (!chaveDados) continue;
+    try {
+      return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
+    } catch {
+      throw erroSenha(422, 'Dados protegidos corrompidos ou adulterados.');
+    }
+  }
+  throw erroSenha(401, tipos.includes('recuperacao') && !tipos.includes('senha') ? 'Chave de recuperação incorreta.' : 'Senha incorreta.', 'SENHA_INCORRETA');
+}
+
+/**
+ * Decifra um arquivo v2 com a chave de dados de uma sessão já aberta (sem pedir a senha).
+ * Retorna os dados e a sessão do arquivo, ou null se o arquivo usa outra chave de dados.
+ */
+export function abrirComChaveDados(buf, chaveDados) {
+  if (versaoDe(buf) !== VERSAO2) return null;
+  const { cofres, iv, tag, corpo } = lerV2(buf);
+  try {
+    return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres } };
+  } catch {
+    return null;
+  }
+}
 
 export function cifrarV2(dados, sessao) {
   const cab = Buffer.from(JSON.stringify({ cofres: sessao.cofres }), 'utf8');

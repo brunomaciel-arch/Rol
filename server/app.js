@@ -24,10 +24,25 @@ import { funcoes } from './rotas/funcoes.js';
 import { visitacao } from './rotas/visitacao.js';
 import { comunicacao } from './rotas/comunicacao.js';
 import { relatorioAnual } from './rotas/relatorio.js';
+import { areas } from './rotas/areas.js';
+import { tesouraria } from './rotas/tesouraria.js';
+import { gabinete } from './rotas/gabinete.js';
+import { rotasNuvem } from './rotas/nuvem.js';
+import { nuvem } from './nuvem/instancia.js';
 import { registrarErro } from './registro.js';
 import { marcarAlteracao, backupExternoAoFechar } from './protecao.js';
 
 export { fecharConexao, DIR_DADOS, perfil };
+export { configurarNuvem } from './nuvem/instancia.js';
+
+/** Ao sair: termina o envio pendente para a nuvem (com limite de tempo) antes de fechar. */
+export async function encerrarNuvem(limiteMs) {
+  try {
+    await nuvem().sincronia.encerrar(limiteMs);
+  } catch (e) {
+    registrarErro('Nuvem ao encerrar', e);
+  }
+}
 export { configurarRegistro, registrar, registrarErro, lerRegistro, limparRegistro, caminhoRegistro } from './registro.js';
 
 /** Ao sair do aplicativo: cópia externa (se houve alteração) e grava/fecha a igreja. */
@@ -61,6 +76,10 @@ function criarApp() {
   a.use('/api/visitacao', visitacao);
   a.use('/api/comunicacao', comunicacao);
   a.use('/api/relatorio-anual', relatorioAnual);
+  a.use('/api/areas', areas);
+  a.use('/api/tesouraria', tesouraria);
+  a.use('/api/gabinete', gabinete);
+  a.use('/api/nuvem', rotasNuvem);
   a.use((_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
   // eslint-disable-next-line no-unused-vars
   a.use((err, req, res, _next) => {
@@ -104,7 +123,9 @@ export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos 
   const r = await inject(app, opcoes);
 
   // Toda alteração bem-sucedida é gravada, cifrada, no arquivo da igreja.
-  if (metodo !== 'GET' && r.statusCode < 400) {
+  // (Pedidos que não mudam o banco — nuvem, destravar/fechar áreas — não regravam o arquivo.)
+  const semGravar = /^\/(nuvem\/|areas\/[^/]+\/(abrir|fechar)$)/.test(url);
+  if (metodo !== 'GET' && r.statusCode < 400 && !semGravar) {
     try {
       persistir();
       marcarAlteracao();
@@ -112,6 +133,24 @@ export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos 
       console.error('Falha ao gravar:', e);
       registrarErro('Falha ao gravar a igreja', e);
       return { status: 500, corpo: { erro: `Os dados foram alterados mas não puderam ser gravados: ${e.message}` } };
+    }
+  }
+
+  // Alteração gravada: a nuvem envia depois de alguns segundos sem novas alterações.
+  if (metodo !== 'GET' && r.statusCode < 400) {
+    try {
+      nuvem().sincronia.alterado(perfil(), url);
+    } catch (e) {
+      registrarErro('Nuvem: marcar alteração', e);
+    }
+  }
+
+  // Igreja aberta: confere a nuvem (versão mais nova de outro computador, presença, cadastros).
+  if (url === '/sistema/perfis/ativar' && r.statusCode < 400 && perfil()) {
+    try {
+      await nuvem().sincronia.aoAbrir(perfil());
+    } catch (e) {
+      registrarErro('Nuvem ao abrir a igreja', e);
     }
   }
 

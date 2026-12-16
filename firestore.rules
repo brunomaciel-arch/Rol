@@ -1,0 +1,201 @@
+rules_version = '2';
+
+// Regras de segurança da nuvem do Rol (Cloud Firestore).
+//
+// O que fica na nuvem já vai CIFRADO do computador (arquivo da igreja e cadastros do formulário):
+// estas regras garantem, além disso, que
+//   • só contas com e-mail confirmado usam a nuvem (nunca anônimas);
+//   • cada conta só lê e grava as igrejas a que tem acesso (quem criou + convidados que aceitaram);
+//   • os pedaços do arquivo têm tamanho limitado e só entram junto com uma versão nova válida;
+//   • a caixa de entrada do formulário aceita só cadastros cifrados para aquela igreja, com o
+//     link aberto, e ninguém de fora lê o que chegou;
+//   • tudo o que não está liberado aqui é proibido.
+//
+// Testes automáticos: tests-nuvem/regras.test.mjs (rodam no GitHub Actions, com os emuladores).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- auxiliares
+    function logado() {
+      return request.auth != null;
+    }
+    function verificado() {
+      return logado() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+    function emailDe() {
+      return request.auth.token.email.lower();
+    }
+    function caminhoIgreja(gid) {
+      return /databases/$(database)/documents/igrejas/$(gid);
+    }
+    function caminhoFormulario(gid) {
+      return /databases/$(database)/documents/formularios/$(gid);
+    }
+    function membroDe(dados) {
+      return verificado() && request.auth.uid in dados.membros;
+    }
+    // Antes da gravação (leitura, exclusão) e depois dela (gravações em lote).
+    function membroAgora(gid) {
+      return verificado() && exists(caminhoIgreja(gid)) && request.auth.uid in get(caminhoIgreja(gid)).data.membros;
+    }
+    function membroDepois(gid) {
+      return verificado() && existsAfter(caminhoIgreja(gid)) && request.auth.uid in getAfter(caminhoIgreja(gid)).data.membros;
+    }
+    function texto(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // Metadados de uma versão do arquivo da igreja.
+    function versaoValida(novo) {
+      return novo.versao is int && novo.versao >= 1
+        && novo.partes is int && novo.partes >= 1 && novo.partes <= 9
+        && novo.tamanho is int && novo.tamanho >= 0 && novo.tamanho <= 6750000
+        && novo.sha256 is string && novo.sha256.matches('^[0-9a-f]{64}$')
+        && texto(novo.atualizado_por, 80)
+        && novo.atualizado_uid == request.auth.uid
+        && novo.atualizado_em == request.time;
+    }
+
+    function acessoValido(novo) {
+      return novo.membros is map && novo.membros.size() >= 1 && novo.membros.size() <= 20
+        && novo.membros_uids is list && novo.membros_uids.toSet() == novo.membros.keys().toSet()
+        && novo.convites is list && novo.convites.size() <= 10
+        && novo.dono in novo.membros
+        && novo.membros[novo.dono].papel == 'dono';
+    }
+
+    // Convidado aceitando: entra só ele, como editor, e sai o e-mail dele dos convites.
+    function aceitandoConvite() {
+      let antes = resource.data;
+      let depois = request.resource.data;
+      return verificado()
+        && emailDe() in antes.convites
+        && !(request.auth.uid in antes.membros)
+        && depois.diff(antes).affectedKeys().hasOnly(['membros', 'membros_uids', 'convites'])
+        && depois.membros.diff(antes.membros).affectedKeys() == [request.auth.uid].toSet()
+        && depois.membros[request.auth.uid] == {'papel': 'editor', 'email': emailDe()}
+        && depois.membros_uids.toSet() == depois.membros.keys().toSet()
+        && depois.convites.toSet() == antes.convites.toSet().difference([emailDe()].toSet());
+    }
+
+    // Convidado recusando: só tira o próprio e-mail.
+    function recusandoConvite() {
+      return verificado()
+        && emailDe() in resource.data.convites
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['convites'])
+        && request.resource.data.convites.toSet() == resource.data.convites.toSet().difference([emailDe()].toSet());
+    }
+
+    // ---------------------------------------------------------------- igrejas
+    match /igrejas/{gid} {
+      // Documento inexistente: a conta confirmada só fica sabendo que ele não existe (os
+      // identificadores são aleatórios, 20 caracteres) — assim o Rol distingue "apagada da
+      // nuvem" de "sem acesso".
+      allow get: if (verificado() && resource == null)
+                 || membroDe(resource.data) || (verificado() && emailDe() in resource.data.convites);
+      // Consultas: "minhas igrejas" (membros_uids contém o uid) e "meus convites" (convites contém o e-mail).
+      allow list: if verificado()
+        && (request.auth.uid in resource.data.membros_uids || request.auth.token.email in resource.data.convites);
+
+      allow create: if verificado()
+        && gid.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['nome', 'dono', 'membros', 'membros_uids', 'convites', 'versao', 'tamanho', 'sha256', 'partes', 'atualizado_por', 'atualizado_uid', 'atualizado_em', 'criado_em'])
+        && texto(request.resource.data.nome, 120)
+        && request.resource.data.dono == request.auth.uid
+        && request.resource.data.membros.keys().hasOnly([request.auth.uid])
+        && request.resource.data.membros[request.auth.uid] == {'papel': 'dono', 'email': emailDe()}
+        && request.resource.data.membros_uids == [request.auth.uid]
+        && request.resource.data.convites == []
+        && request.resource.data.versao == 1
+        && request.resource.data.criado_em == request.time
+        && versaoValida(request.resource.data);
+
+      allow update: if (
+          membroDe(resource.data) && (
+            // Versão nova do arquivo (qualquer pessoa com acesso), sempre a seguinte à atual.
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['versao', 'tamanho', 'sha256', 'partes', 'atualizado_por', 'atualizado_uid', 'atualizado_em'])
+              && request.resource.data.versao == resource.data.versao + 1
+              && versaoValida(request.resource.data))
+            // Quem criou: nome, convites e acesso das outras pessoas.
+            || (resource.data.dono == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'convites', 'membros', 'membros_uids'])
+              && request.resource.data.dono == resource.data.dono
+              && texto(request.resource.data.nome, 120)
+              && acessoValido(request.resource.data))
+            // Pessoa convidada saindo: só tira a si mesma.
+            || (resource.data.dono != request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros', 'membros_uids'])
+              && request.resource.data.membros.diff(resource.data.membros).affectedKeys() == [request.auth.uid].toSet()
+              && !(request.auth.uid in request.resource.data.membros)
+              && request.resource.data.membros_uids.toSet() == request.resource.data.membros.keys().toSet())
+          )
+        )
+        || aceitandoConvite()
+        || recusandoConvite();
+
+      allow delete: if verificado() && resource.data.dono == request.auth.uid;
+
+      // Arquivo cifrado da igreja, em pedaços de até 750 KB, sempre da versão atual.
+      match /partes/{n} {
+        allow get: if membroAgora(gid);
+        allow create, update: if membroDepois(gid)
+          && n in ['0', '1', '2', '3', '4', '5', '6', '7', '8']
+          && request.resource.data.keys().hasOnly(['versao', 'dados'])
+          && request.resource.data.dados is bytes
+          && request.resource.data.dados.size() <= 750000
+          && request.resource.data.versao == getAfter(caminhoIgreja(gid)).data.versao
+          && int(n) < getAfter(caminhoIgreja(gid)).data.partes;
+        allow delete: if membroAgora(gid);
+      }
+
+      // Quem está com a igreja aberta agora (nome, computador e área da tela).
+      match /presenca/{sid} {
+        allow get, list: if membroAgora(gid);
+        allow create, update: if membroAgora(gid)
+          && sid.matches('^' + request.auth.uid + '_[A-Za-z0-9]{1,40}$')
+          && request.resource.data.keys().hasOnly(['uid', 'nome', 'dispositivo', 'area', 'ate'])
+          && request.resource.data.uid == request.auth.uid
+          && texto(request.resource.data.nome, 60)
+          && texto(request.resource.data.dispositivo, 40)
+          && texto(request.resource.data.area, 30)
+          && request.resource.data.ate is timestamp
+          && request.resource.data.ate < request.time + duration.value(10, 'm');
+        allow delete: if verificado() && (resource.data.uid == request.auth.uid || get(caminhoIgreja(gid)).data.dono == request.auth.uid);
+      }
+
+      // Caixa de entrada do formulário online: qualquer pessoa DEPOSITA um cadastro cifrado
+      // (com o link aberto e a chave desta igreja); só quem tem acesso lê e apaga.
+      match /cadastros/{envio} {
+        allow get, list, delete: if membroAgora(gid);
+        allow create: if exists(caminhoFormulario(gid))
+          && get(caminhoFormulario(gid)).data.aberto == true
+          && envio.matches('^[a-f0-9]{16,64}$')
+          && request.resource.data.keys().hasOnly(['formato', 'versao', 'igreja', 'envio', 'chave', 'iv', 'dados', 'recebido_em'])
+          && request.resource.data.keys().hasAll(['formato', 'versao', 'igreja', 'envio', 'chave', 'iv', 'dados', 'recebido_em'])
+          && request.resource.data.formato == 'secretaria-ipb-cadastro'
+          && request.resource.data.versao == 1
+          && request.resource.data.envio == envio
+          && request.resource.data.igreja == get(caminhoFormulario(gid)).data.impressao
+          && texto(request.resource.data.chave, 1024)
+          && texto(request.resource.data.iv, 32)
+          && texto(request.resource.data.dados, 200000)
+          && request.resource.data.recebido_em == request.time;
+      }
+    }
+
+    // ---------------------------------------------------------------- formulário (público)
+    // Só o necessário para o formulário funcionar: nome da igreja e chave PÚBLICA.
+    match /formularios/{gid} {
+      allow get: if true;
+      allow create, update: if membroAgora(gid)
+        && request.resource.data.keys().hasOnly(['nome', 'chave', 'impressao', 'aberto', 'atualizado_em'])
+        && texto(request.resource.data.nome, 120)
+        && texto(request.resource.data.chave, 1024)
+        && request.resource.data.impressao is string && request.resource.data.impressao.matches('^[0-9a-f]{16}$')
+        && request.resource.data.aberto is bool
+        && request.resource.data.atualizado_em == request.time;
+      allow delete: if verificado() && exists(caminhoIgreja(gid)) && get(caminhoIgreja(gid)).data.dono == request.auth.uid;
+    }
+  }
+}

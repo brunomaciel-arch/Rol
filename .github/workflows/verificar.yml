@@ -1,0 +1,35 @@
+# Confere tipos e testes a cada envio para uma branch e a cada pull request
+# (a Release, por tag, já roda os mesmos passos antes de gerar os instaladores).
+name: Verificar (tipos e testes)
+
+on:
+  push:
+    branches-ignore:
+      - 'dependabot/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verificar tipos
+        run: npm run typecheck
+      - name: Testes
+        run: npm test
+      - name: Compilar a interface
+        run: npm run build

@@ -1,13 +1,15 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet } from 'lucide-react';
 import { PaletaBusca, useAtalhoBusca } from './Busca';
 import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
 import { useApp, useDados } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
-import { cx } from './ui';
+import { Carregando, cx } from './ui';
 import { Marca } from './Marca';
+import { AvisosNuvem, IndicadorNuvem } from './StatusNuvem';
+import { useNuvem } from '../lib/nuvem';
 
 const NAV = [
   { para: '/painel', rotulo: 'Painel', icone: LayoutDashboard, fim: true },
@@ -21,6 +23,7 @@ const NAV = [
   { para: '/relatorio-anual', rotulo: 'Relatório ao Presbitério', icone: ClipboardList },
   { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
   { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
+  { para: '/tesouraria', rotulo: 'Tesouraria', icone: Wallet },
   { para: '/aniversarios', rotulo: 'Aniversários e bodas', icone: Cake },
   { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
 ];
@@ -39,9 +42,19 @@ export function Layout() {
   const [busca, setBusca] = useState(false);
   const abrirBusca = useCallback(() => setBusca(true), []);
   useAtalhoBusca(abrirBusca);
+  const { estado: nuvem, setEstado: setNuvem } = useNuvem();
+  const area = pathname.split('/')[1] || 'painel';
+  const vinculada = !!nuvem?.igreja?.vinculada;
+  // Conta à nuvem em que área da tela esta pessoa está (para avisar quem mais está na mesma área).
+  useEffect(() => {
+    if (vinculada) api.post('/nuvem/presenca', { area }).catch(() => {});
+  }, [area, vinculada]);
   return (
     <div className="flex h-full">
-      <aside className="nao-imprimir flex w-64 shrink-0 flex-col border-r border-carvao-700 bg-carvao-850">
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-md focus:bg-ouro-500 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-carvao-950">
+        Pular para o conteúdo
+      </a>
+      <aside className="nao-imprimir flex w-64 shrink-0 flex-col border-r border-carvao-700 bg-carvao-850" aria-label="Menu principal">
         <div className="px-5 pt-6 pb-5">
           <div className="flex items-center gap-3">
             <div className="relative flex size-11 items-center justify-center rounded-xl border border-ouro-600/40 bg-carvao-800 shadow-md shadow-black/30">
@@ -59,12 +72,12 @@ export function Layout() {
             onClick={abrirBusca}
             className="flex h-9 w-full items-center gap-2.5 rounded-md border border-carvao-700 bg-carvao-900/70 px-3 text-sm text-chumbo-500 transition-colors hover:border-chumbo-600 hover:text-chumbo-300"
           >
-            <Search className="size-4" /> Buscar membro
+            <Search className="size-4" aria-hidden /> Buscar membro
             <kbd className="ml-auto rounded border border-chumbo-700 px-1 text-[10px]">Ctrl K</kbd>
           </button>
         </div>
         <div className="linha-ouro mx-5 my-4 opacity-30" />
-        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3" aria-label="Seções">
           {NAV.map(({ para, rotulo, icone: Icone, fim }) => (
             <NavLink
               key={para}
@@ -79,10 +92,10 @@ export function Layout() {
             >
               {({ isActive }) => (
                 <>
-                  <Icone className={cx('size-4', isActive ? 'text-ouro-400' : 'text-chumbo-500 group-hover:text-chumbo-300')} />
+                  <Icone aria-hidden className={cx('size-4', isActive ? 'text-ouro-400' : 'text-chumbo-500 group-hover:text-chumbo-300')} />
                   {rotulo}
                   {para === '/cadastros' && !!fila?.pendentes && (
-                    <span className="ml-auto rounded-full bg-ouro-500/20 px-1.5 text-[10px] text-ouro-300 tabular-nums">{fila.pendentes}</span>
+                    <span className="ml-auto rounded-full bg-ouro-500/20 px-1.5 text-[10px] text-ouro-300 tabular-nums" aria-label={`${fila.pendentes} pendentes`}>{fila.pendentes}</span>
                   )}
                 </>
               )}
@@ -99,12 +112,16 @@ export function Layout() {
             <Settings className="size-4 text-chumbo-500" /> Configurações e backup
           </NavLink>
         </div>
+        <IndicadorNuvem estado={nuvem} />
         <IndicadorArmazenamento />
       </aside>
-      <main className="flex-1 overflow-y-auto">
+      <main id="conteudo" tabIndex={-1} className="flex-1 overflow-y-auto focus:outline-none">
         <AvisoAtualizacao />
+        <AvisosNuvem estado={nuvem} area={area} aoMudar={setNuvem} />
         <div className="mx-auto max-w-7xl px-8 py-8">
-          <Outlet />
+          <Suspense fallback={<Carregando />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
       <PaletaBusca aberta={busca} aoFechar={() => setBusca(false)} />

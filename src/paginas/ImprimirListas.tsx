@@ -9,7 +9,7 @@ import { calcularTotais, hmt, simNao, totalDoGrupo, valorTexto, type GrupoRel, t
 import { enderecoCompleto, telefoneVisivel, type ListaContatos } from './Comunicacao';
 import { Erro, Moldura } from './Imprimir';
 
-function Cabeca({ titulo, sub }: { titulo: string; sub?: string }) {
+export function Cabeca({ titulo, sub }: { titulo: string; sub?: string }) {
   const { igreja } = useApp();
   return (
     <div style={{ borderBottom: '1.5px solid #000', paddingBottom: '2mm', marginBottom: '4mm', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>

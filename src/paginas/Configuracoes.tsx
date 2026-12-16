@@ -8,6 +8,7 @@ import { Botao, Cabecalho, Campo, Cartao, Dialogo, Entrada, Selo } from '../comp
 import { Atualizacoes, ChaveRecuperacao, RegistroErros, SegundaPasta } from '../components/Protecao';
 import { Link, useLocation } from 'react-router-dom';
 import { FileSpreadsheet } from 'lucide-react';
+import { NuvemIgreja } from '../components/NuvemIgreja';
 
 interface Status {
   perfil: string;
@@ -61,10 +62,11 @@ export function Configuracoes() {
 
   return (
     <>
-      <Cabecalho sobretitulo="Soberania de dados" titulo="Configurações e backup" subtitulo="Tudo fica neste computador, cifrado. Nada é enviado à internet." acoes={<Botao variante="primario" onClick={salvar} carregando={salvando}><Save className="size-4" /> Salvar</Botao>} />
+      <Cabecalho sobretitulo="Soberania de dados" titulo="Configurações e backup" subtitulo="Tudo fica neste computador, cifrado. Com a nuvem ligada, vai para a sua conta só a cópia já cifrada." acoes={<Botao variante="primario" onClick={salvar} carregando={salvando}><Save className="size-4" /> Salvar</Botao>} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
+          <NuvemIgreja />
           <Cartao titulo="Dados da igreja">
             <div className="grid grid-cols-2 gap-4">
               <Campo rotulo="Nome" obrigatorio className="col-span-2"><Entrada {...txt('nome')} /></Campo>
@@ -84,7 +86,7 @@ export function Configuracoes() {
                     <p className="text-sm text-chumbo-200">{r.rotulo}</p>
                     <p className="text-[11px] text-chumbo-500">{r.base}</p>
                   </div>
-                  <Entrada type="number" min={r.min} max={r.max} className="w-20 text-right" value={(f[r.k] as number) ?? ''} onChange={(e) => setF({ ...f, [r.k]: e.target.value })} />
+                  <Entrada type="number" aria-label={`${r.rotulo} (${r.sufixo})`} min={r.min} max={r.max} className="w-20 text-right" value={(f[r.k] as number) ?? ''} onChange={(e) => setF({ ...f, [r.k]: e.target.value })} />
                   <span className="w-12 text-xs text-chumbo-400">{r.sufixo}</span>
                 </div>
               ))}
@@ -93,9 +95,9 @@ export function Configuracoes() {
                   <p className="text-sm text-chumbo-200">Quórum da Assembleia Extraordinária</p>
                   <p className="text-[11px] text-chumbo-500">EST art. 19 §1 — 1/3 dos arrolados na sede, em 1ª convocação</p>
                 </div>
-                <Entrada type="number" min={1} max={10} className="w-14 text-right" value={(f.quorum_age_num as number) ?? ''} onChange={(e) => setF({ ...f, quorum_age_num: e.target.value })} />
+                <Entrada type="number" aria-label="Quórum: numerador" min={1} max={10} className="w-14 text-right" value={(f.quorum_age_num as number) ?? ''} onChange={(e) => setF({ ...f, quorum_age_num: e.target.value })} />
                 <span className="text-chumbo-500">/</span>
-                <Entrada type="number" min={1} max={10} className="w-14 text-right" value={(f.quorum_age_den as number) ?? ''} onChange={(e) => setF({ ...f, quorum_age_den: e.target.value })} />
+                <Entrada type="number" aria-label="Quórum: denominador" min={1} max={10} className="w-14 text-right" value={(f.quorum_age_den as number) ?? ''} onChange={(e) => setF({ ...f, quorum_age_den: e.target.value })} />
               </div>
             </div>
           </Cartao>
