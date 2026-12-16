@@ -16,6 +16,8 @@ import {
   validarPessoa, inserirPessoa, atualizarPessoa, aplicarFamilia, familiaDe, candidatos, diferencas, CAMPOS_PESSOA,
 } from '../familia.js';
 import { gerarFormulario } from '../formulario/gerar.js';
+import { nuvem } from '../nuvem/instancia.js';
+import { lerConfig } from '../nuvem/config.js';
 
 export const cadastros = Router();
 
@@ -78,6 +80,7 @@ cadastros.post('/formulario', (req, res) => {
     impressao: meta('form_impressao'),
     impressaoFormatada: impressaoFormatada(),
     link_envio: meta('form_link_envio'),
+    nuvem: dadosNuvem(),
     alvo: alvo ? { id: alvo.id, nome: alvo.nome, nascimento: alvo.nascimento, genero: alvo.genero } : null,
     gerado_em: new Date().toISOString(),
   });
@@ -87,6 +90,18 @@ cadastros.post('/formulario', (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(nomeArquivo)}"`);
   res.type('text/html').send(html);
 });
+
+/** Igreja na nuvem com o link aberto: o formulário avulso também envia direto para a caixa de entrada. */
+function dadosNuvem() {
+  try {
+    const ig = nuvem().estado().igreja;
+    const c = lerConfig();
+    if (!ig?.vinculada || !ig.formulario?.aberto || !ig.gid || !c.ativo) return null;
+    return { projectId: c.projectId, apiKey: c.apiKey, gid: ig.gid };
+  } catch {
+    return null;
+  }
+}
 
 // ---------------------------------------------------------------- importação
 function lerArquivo(buf) {
@@ -105,18 +120,27 @@ function lerArquivo(buf) {
   return { env, dados };
 }
 
-cadastros.post('/importar', raw({ type: () => true, limit: '5mb' }), (req, res) => {
-  if (!Buffer.isBuffer(req.body) || !req.body.length) throw erro(400, 'Envie um arquivo .sipc.');
-  const { env, dados } = lerArquivo(req.body);
+/**
+ * Coloca um cadastro cifrado (.sipc, ou o mesmo conteúdo vindo da caixa de entrada da nuvem)
+ * na fila. Retorna { id, duplicado?, status?, nome }.
+ */
+export function importarEnvelope(buf) {
+  const { env, dados } = lerArquivo(buf);
   const envio = String(env.envio || dados.envio || '').slice(0, 64);
   if (!envio) throw erro(422, 'Cadastro sem identificador de envio.');
   const ja = db().prepare('SELECT id, status FROM cadastros_pendentes WHERE envio = ?').get(envio);
-  if (ja) return res.json({ id: ja.id, duplicado: true, status: ja.status, nome: dados.titular.nome });
+  if (ja) return { id: ja.id, duplicado: true, status: ja.status, nome: dados.titular.nome };
   const alvo = dados.alvo_id && db().prepare('SELECT id FROM pessoas WHERE id = ?').get(Number(dados.alvo_id)) ? Number(dados.alvo_id) : null;
   const r = db()
     .prepare(`INSERT INTO cadastros_pendentes (envio, enviado_em, alvo_id, dados, consentimento_em) VALUES (?, ?, ?, ?, ?)`)
     .run(envio, dados.enviado_em ?? null, alvo, JSON.stringify(dados), dados.consentimento?.em ?? null);
-  res.status(201).json({ id: Number(r.lastInsertRowid), nome: dados.titular.nome });
+  return { id: Number(r.lastInsertRowid), nome: dados.titular.nome };
+}
+
+cadastros.post('/importar', raw({ type: () => true, limit: '5mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw erro(400, 'Envie um arquivo .sipc.');
+  const r = importarEnvelope(req.body);
+  res.status(r.duplicado ? 200 : 201).json(r);
 });
 
 // ---------------------------------------------------------------- fila

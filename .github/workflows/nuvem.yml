@@ -1,0 +1,38 @@
+# Testa as regras de segurança do Firestore (firestore.rules) e o cliente da nuvem do Rol
+# contra os emuladores oficiais do Firebase — a cada envio que mexa na nuvem.
+name: Nuvem (regras de segurança)
+
+on:
+  push:
+    paths:
+      - 'firestore.rules'
+      - 'firebase.json'
+      - 'server/nuvem/**'
+      - 'tests-nuvem/**'
+      - '.github/workflows/nuvem.yml'
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'firebase.json'
+      - 'server/nuvem/**'
+      - 'tests-nuvem/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Emuladores do Firebase + testes
+        run: npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-rol "node --test tests-nuvem/*.test.mjs"

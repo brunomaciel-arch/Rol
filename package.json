@@ -1,6 +1,6 @@
 {
   "name": "rol",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Rol — secretaria da igreja local da Igreja Presbiteriana do Brasil: rol de membros, governo, assembleias e área pastoral. Aplicativo de desktop local-first, fundamentado no Manual Presbiteriano.",
   "type": "module",
@@ -15,7 +15,9 @@
     "dist:linux": "vite build && electron-builder --linux --publish never",
     "seed": "node scripts/seed.mjs",
     "test": "node scripts/test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "nuvem:publicar": "node scripts/publicar-nuvem.mjs",
+    "test:nuvem": "npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-rol \"node --test tests-nuvem/*.test.mjs\""
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -54,6 +56,7 @@
       "dist/**",
       "server/**",
       "electron/**",
+      "config/**",
       "build/icon.png",
       "package.json"
     ],

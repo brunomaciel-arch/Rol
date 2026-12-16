@@ -9,7 +9,7 @@
 // Desenvolvimento (npm run dev): o Vite recompila a interface em dist/ a cada alteração e a
 // janela recarrega sozinha; alterações em server/ ou electron/ reiniciam o aplicativo.
 
-import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,6 +73,38 @@ async function iniciarNucleo() {
     /* sem permissão de escrita: segue sem registro */
   }
   nucleo.inicializar();
+  configurarNuvem();
+}
+
+// ---------------------------------------------------------------- nuvem (Firebase)
+/** Cofre do sistema operacional para guardar a sessão da conta (nunca em texto aberto). */
+function cofreDoSistema() {
+  const disponivel = () => {
+    try {
+      if (!safeStorage.isEncryptionAvailable()) return false;
+      // No Linux sem chaveiro, o Electron "cifra" com uma senha fixa: não vale como cofre.
+      return process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text';
+    } catch {
+      return false;
+    }
+  };
+  return {
+    disponivel,
+    cifrar: (buf) => safeStorage.encryptString(buf.toString('base64')),
+    decifrar: (buf) => Buffer.from(safeStorage.decryptString(buf), 'base64'),
+  };
+}
+
+function configurarNuvem() {
+  nucleo.configurarNuvem({
+    cofre: cofreDoSistema(),
+    // Login com Google: só abre a página oficial do Google, no navegador do computador.
+    abrirNavegador: async (url) => {
+      if (!url.startsWith('https://accounts.google.com/')) throw new Error('Endereço de login inesperado.');
+      await shell.openExternal(url);
+    },
+    aoMudar: (estado) => janela?.webContents.send('nuvem', estado),
+  });
 }
 
 /** Registra um erro inesperado no rol.log (quando o núcleo já foi carregado). */
@@ -256,7 +288,9 @@ function registrarIpc() {
     if (acao === 'estado') return { ...estadoAtualizacao(), automatica: lerPreferencias().atualizacaoAutomatica };
     if (acao === 'verificar') return verificarAtualizacao(true);
     if (acao === 'instalar') {
+      saindo = true;
       try {
+        await nucleo?.encerrarNuvem(8000); // termina o envio pendente para a nuvem
         nucleo?.encerrar(); // grava e faz o backup externo antes de reiniciar
       } catch (e) {
         anotarErro('Encerrar antes de atualizar', e);
@@ -451,11 +485,24 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
-  try {
-    // Backup externo (se houve alteração), grava cifrado e tira a chave da memória.
-    nucleo?.encerrar();
-  } catch (e) {
-    anotarErro('Encerramento', e);
-  }
+// Ao sair: termina o envio pendente para a nuvem (até 8 s), faz o backup externo (se houve
+// alteração), grava cifrado e tira a chave da memória. Só então o aplicativo fecha.
+let saindo = false;
+app.on('before-quit', (e) => {
+  if (saindo) return;
+  e.preventDefault();
+  saindo = true;
+  (async () => {
+    try {
+      await nucleo?.encerrarNuvem(8000);
+    } catch (err) {
+      anotarErro('Encerramento (nuvem)', err);
+    }
+    try {
+      nucleo?.encerrar();
+    } catch (err) {
+      anotarErro('Encerramento', err);
+    }
+    app.quit();
+  })();
 });

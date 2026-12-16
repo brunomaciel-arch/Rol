@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('secretaria', {
   registrarErro: (info) => ipcRenderer.invoke('registrar-erro', info),
   /** Atualização: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar'. */
   atualizacao: (acao, extra) => ipcRenderer.invoke('atualizacao', { acao, ...(extra || {}) }),
+  /** Mudanças no estado da nuvem (sincronização, conflito, quem mais está com a igreja aberta). */
+  onNuvem: (fn) => {
+    const ouvir = (_e, estado) => fn(estado);
+    ipcRenderer.on('nuvem', ouvir);
+    return () => ipcRenderer.removeListener('nuvem', ouvir);
+  },
   onAtualizacao: (fn) => {
     const ouvir = (_e, estado) => fn(estado);
     ipcRenderer.on('atualizacao', ouvir);

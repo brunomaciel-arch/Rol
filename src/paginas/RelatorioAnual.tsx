@@ -163,7 +163,23 @@ export function RelatorioAnual() {
           s.especial === 'identificacao' ? (
             <Identificacao key={s.id} s={s} igreja={igreja} aoMudar={(k, v) => { setIgreja({ ...igreja, [k]: v }); setIgrejaMudou(true); }} />
           ) : (
-            <Cartao key={s.id} titulo={s.titulo} subtitulo={s.subtitulo}>
+            <Cartao
+              key={s.id}
+              titulo={s.titulo}
+              subtitulo={s.subtitulo}
+              acao={s.id === 'financas' ? (
+                <Botao tamanho="sm" onClick={async () => {
+                  try {
+                    const r = await api.get<{ valores: Record<string, number> }>(`/tesouraria/relatorio-presbiterio?ano=${ano}`);
+                    for (const [id, v] of Object.entries(r.valores)) mudar(id, v);
+                    toast('ok', 'Valores da tesouraria preenchidos. Confira e salve o relatório.');
+                  } catch (e) {
+                    const err = e as ApiErro;
+                    toast('erro', err.status === 423 ? 'Abra a Tesouraria (com a senha dela) e tente de novo.' : err.message);
+                  }
+                }}>Preencher com a tesouraria</Botao>
+              ) : undefined}
+            >
               <div className="space-y-6">
                 {(s.grupos ?? []).map((g, i) => (
                   <Grupo key={i} g={g} rel={rel} valores={valores} tot={tot} editados={editados} aoMudar={mudar} aoRestaurar={restaurar} />

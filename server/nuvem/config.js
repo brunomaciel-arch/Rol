@@ -1,0 +1,50 @@
+// Configuração da nuvem (Firebase). Vem de config/nuvem.json — dados PÚBLICOS do projeto
+// (a chave de API do Firebase identifica o projeto; quem protege os dados são as regras do
+// Firestore e a cifragem feita aqui no computador).
+//
+// Testes e desenvolvimento: ROL_NUVEM_CONFIG aponta outro arquivo; ROL_EMULADOR_AUTH e
+// ROL_EMULADOR_FIRESTORE (host:porta) usam os emuladores locais do Firebase.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+let atual = null;
+
+export function lerConfig() {
+  if (atual) return atual;
+  let bruto = {};
+  const arquivo = process.env.ROL_NUVEM_CONFIG || path.join(RAIZ, 'config', 'nuvem.json');
+  try {
+    bruto = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+  } catch {
+    bruto = {};
+  }
+  const projectId = String(bruto.projectId || '').trim();
+  const emuAuth = process.env.ROL_EMULADOR_AUTH;
+  const emuFs = process.env.ROL_EMULADOR_FIRESTORE;
+  atual = {
+    ativo: bruto.ativo !== false && !!projectId && !!bruto.apiKey,
+    projectId,
+    apiKey: String(bruto.apiKey || '').trim(),
+    googleClientId: String(bruto.googleClientId || '').trim(),
+    googleClientSecret: String(bruto.googleClientSecret || '').trim(),
+    formularioUrl: String(bruto.formularioUrl || '').trim() || (projectId ? `https://${projectId}.web.app/cadastro/` : ''),
+    urls: {
+      auth: emuAuth ? `http://${emuAuth}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1',
+      token: emuAuth ? `http://${emuAuth}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1',
+      firestore: `${emuFs ? `http://${emuFs}` : 'https://firestore.googleapis.com'}/v1/projects/${projectId}/databases/(default)/documents`,
+    },
+    emulador: !!(emuAuth || emuFs),
+  };
+  return atual;
+}
+
+/** Só para testes: força outra configuração. */
+export function definirConfig(c) {
+  atual = c;
+}
+
+export const nuvemConfigurada = () => lerConfig().ativo;

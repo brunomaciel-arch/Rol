@@ -19,9 +19,10 @@
   --color-carvao-750: #1e1e22;
   --color-carvao-700: #26262b;
   --color-chumbo-600: #34343a;
-  --color-chumbo-500: #4a4a52;
-  --color-chumbo-400: #71717a;
-  --color-chumbo-300: #a1a1aa;
+  /* 500 e 400: contraste mínimo de 4,5:1 sobre os fundos escuros (WCAG AA) */
+  --color-chumbo-500: #85858e;
+  --color-chumbo-400: #9a9aa3;
+  --color-chumbo-300: #b4b4bc;
   --color-chumbo-200: #d4d4d8;
   --color-ouro-300: #e3c98f;
   --color-ouro-400: #d4af37;
@@ -353,5 +354,17 @@
     background: #eee !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+}
+
+/* Quem pede menos movimento no sistema: sem animações nem rolagem suave. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

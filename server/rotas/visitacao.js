@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { db, erro } from '../db.js';
 import { ehDataValida, hojeISO, somarDias } from '../regras/datas.js';
+import { TIPOS_ATO } from '../regras/pastoral.js';
 import { MOTIVOS, atribuir, definirIntervalo, distribuir, gerarPlano, painel, visitantes } from '../visitacao.js';
 
 export const visitacao = Router();
@@ -171,4 +172,37 @@ visitacao.delete('/visitas/:id', (req, res) => {
 /** Visitas da pessoa (ficha do membro). */
 visitacao.get('/pessoa/:id', (req, res) => {
   res.json(db().prepare(`${VISITA_SQL} WHERE v.pessoa_id = ? ORDER BY COALESCE(v.realizada_em, v.data_prevista) DESC`).all(Number(req.params.id)).map((v) => ({ ...v, motivo_rotulo: MOTIVOS[v.motivo]?.rotulo ?? v.motivo })));
+});
+
+/**
+ * Histórico de visitas de uma pessoa (ficha do membro): visitas do plano (realizadas e agendadas)
+ * e atos pastorais de visita registrados direto na área pastoral para ela.
+ */
+const TIPOS_VISITA = ['visita', 'visita_enfermo', 'visita_afastado', 'culto_domestico', 'assistencia_necessitados'];
+visitacao.get('/historico/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const doPlano = db()
+    .prepare(`SELECT v.id, v.status, v.motivo, v.data_prevista, v.realizada_em, v.visitante_nome, v.visitante_tipo, v.observacao, v.ato_id
+              FROM visitas v WHERE v.pessoa_id = ? AND v.status != 'cancelada'`)
+    .all(id)
+    .map((v) => ({
+      origem: 'plano',
+      id: v.id,
+      data: v.status === 'realizada' ? v.realizada_em : v.data_prevista,
+      realizada: v.status === 'realizada',
+      rotulo: MOTIVOS[v.motivo]?.rotulo ?? v.motivo,
+      quem: v.visitante_nome,
+      observacao: v.observacao,
+      ato_id: v.ato_id,
+    }));
+  const ligados = new Set(doPlano.map((v) => v.ato_id).filter(Boolean));
+  const atos = db()
+    .prepare(`SELECT a.id, a.tipo, a.data, a.local, a.observacao, COALESCE(p.nome, o.nome_livre) AS quem
+              FROM atos_pastorais a JOIN oficios o ON o.id = a.oficio_id LEFT JOIN pessoas p ON p.id = o.pessoa_id
+              WHERE a.pessoa_id = ? AND a.tipo IN (${TIPOS_VISITA.map(() => '?').join(',')})`)
+    .all(id, ...TIPOS_VISITA)
+    .filter((a) => !ligados.has(a.id))
+    .map((a) => ({ origem: 'ato', id: a.id, data: a.data, realizada: true, rotulo: TIPOS_ATO[a.tipo]?.rotulo ?? a.tipo, quem: a.quem, observacao: a.local || null }));
+  const lista = [...doPlano.map(({ ato_id: _a, ...v }) => v), ...atos].sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  res.json({ visitas: lista, realizadas: lista.filter((v) => v.realizada).length, agendadas: lista.filter((v) => !v.realizada).length });
 });

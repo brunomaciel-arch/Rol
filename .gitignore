@@ -16,3 +16,9 @@ SENHA-DEMONSTRACAO.txt
 .DS_Store
 Thumbs.db
 *.log
+
+# Gerado por npm run nuvem:publicar (a partir de config/nuvem.json)
+hosting/public/cadastro/
+.firebase/
+firebase-debug.log
+firestore-debug.log

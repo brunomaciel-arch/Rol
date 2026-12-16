@@ -376,3 +376,17 @@ CREATE TABLE IF NOT EXISTS relatorios_anuais (
   valores         TEXT NOT NULL DEFAULT '{}',   -- JSON { campo: valor }
   atualizado_em   TEXT
 );
+
+-- =============================================================
+--  Áreas com senha própria (v1.3): tesouraria e gabinete pastoral
+-- =============================================================
+-- Cada área é um banco SQLite à parte, cifrado com a senha da própria área (e uma chave de
+-- recuperação). Fica guardado aqui dentro, já cifrado: quem abre a igreja com a senha dela
+-- NÃO consegue ler a tesouraria nem os aconselhamentos sem a senha de cada área.
+CREATE TABLE IF NOT EXISTS areas_protegidas (
+  area            TEXT PRIMARY KEY CHECK (area IN ('tesouraria','gabinete')),
+  dados           BLOB NOT NULL,
+  criado_em       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  atualizado_em   TEXT,
+  recuperacao_em  TEXT
+);

@@ -4,8 +4,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  FileDown, FolderInput, FileUp, ClipboardPaste, Inbox, Settings2, ShieldCheck, Link2, FolderOpen, CircleDashed, UserCheck, UserPlus, Trash2, CheckCircle2, Info,
+  FileDown, FolderInput, FileUp, ClipboardPaste, Inbox, Settings2, ShieldCheck, Link2, FolderOpen, CircleDashed, UserCheck, UserPlus, Trash2, CheckCircle2, Info, Cloud, Copy,
 } from 'lucide-react';
+import { useNuvem } from '../lib/nuvem';
 import { api, ApiErro, ponte } from '../lib/api';
 import { useApp, useDados, useToast } from '../lib/contexto';
 import type { AcaoFamiliar, CadastroDetalhe, CadastroResumo, Candidato } from '../lib/tipos';
@@ -234,6 +235,7 @@ function Configuracao({ cfg, aoSalvar }: { cfg: Config; aoSalvar: () => void }) 
 
   return (
     <div className="mb-6 grid gap-5 lg:grid-cols-2">
+      <LinkOnline />
       <Cartao titulo="Como os cadastros chegam" subtitulo="O aplicativo continua offline: só o formulário (sem dados de ninguém) circula.">
         <ol className="space-y-3 text-sm text-chumbo-300">
           <Passo n={1}><b className="text-chumbo-200">Gere o formulário</b> e envie o arquivo .html aos membros (WhatsApp, e-mail) — ou publique-o como página estática e mande só o link.</Passo>
@@ -634,5 +636,32 @@ function OpcaoDecisao({ ativo, onClick, icone, titulo, texto }: { ativo: boolean
         <p className="mt-0.5 text-[11px] text-chumbo-500">{texto}</p>
       </div>
     </div>
+  );
+}
+
+/** Com a igreja na nuvem: link de cadastro online, cujos envios chegam sozinhos à fila. */
+function LinkOnline() {
+  const toast = useToast();
+  const { estado } = useNuvem();
+  const ig = estado?.igreja;
+  if (!estado?.configurada) return null;
+  const f = ig?.vinculada ? ig.formulario : null;
+  return (
+    <Cartao className="lg:col-span-2" titulo={<span className="flex items-center gap-2"><Cloud className="size-4 text-sky-300" aria-hidden /> Link de cadastro online</span>}>
+      {f?.aberto && f.link ? (
+        <div className="space-y-3">
+          <p className="text-sm text-chumbo-300">Envie este link aos membros. O cadastro é cifrado no celular de quem preenche e <b className="text-chumbo-200">chega sozinho</b> a esta fila — sem arquivo para baixar ou repassar.</p>
+          <div className="flex gap-2">
+            <Entrada readOnly value={f.link} aria-label="Link de cadastro online" className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <Botao onClick={() => navigator.clipboard.writeText(f.link!).then(() => toast('ok', 'Link copiado.'))}><Copy className="size-4" /> Copiar</Botao>
+          </div>
+        </div>
+      ) : (
+        <p className="text-sm text-chumbo-400">
+          {ig?.vinculada ? 'O link de cadastro online está fechado.' : 'Com a igreja ligada à nuvem, você ganha um link de cadastro cujos envios chegam sozinhos a esta fila.'}{' '}
+          <Link to="/configuracoes#nuvem" className="text-ouro-400 hover:text-ouro-300">{ig?.vinculada ? 'Abrir o link' : 'Ligar à nuvem'}</Link>
+        </p>
+      )}
+    </Cartao>
   );
 }

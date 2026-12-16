@@ -6,20 +6,24 @@ import { dataExtenso, hoje } from '../lib/formato';
 import { Botao, Caixa, Dialogo, cx } from './ui';
 
 /** Exibe a senha (ou a chave de recuperação) em grupos, com copiar e salvar em arquivo. */
-export function CartaoSenha({ senha, igreja, oculta = false, tipo = 'senha' }: { senha: string; igreja: string; oculta?: boolean; tipo?: 'senha' | 'recuperacao' }) {
+export function CartaoSenha({ senha, igreja, oculta = false, tipo = 'senha', area }: { senha: string; igreja: string; oculta?: boolean; tipo?: 'senha' | 'recuperacao'; area?: string }) {
   const toast = useToast();
   const [ver, setVer] = useState(!oculta);
   const rec = tipo === 'recuperacao';
   const copiar = () => navigator.clipboard.writeText(senha).then(() => toast('ok', rec ? 'Chave de recuperação copiada.' : 'Senha copiada.'));
   const salvar = async () => {
-    const texto = rec
+    const texto = area
+      ? `Rol — chave de recuperação da ${area}\r\n\r\nIgreja: ${igreja}\r\nChave:  ${senha}\r\n\r\n` +
+        `Registrada em ${dataExtenso(hoje())}.\r\nSe a senha da ${area} for esquecida, esta chave permite criar uma senha nova sem perder nada.\r\n` +
+        `Guarde-a em local seguro, longe do computador (por exemplo, em envelope lacrado com o presidente do Conselho).\r\n`
+      : rec
       ? `Rol — chave de recuperação\r\n\r\nIgreja: ${igreja}\r\nChave:  ${senha}\r\n\r\n` +
         `Registrada em ${dataExtenso(hoje())}.\r\nSe a senha da igreja for perdida, esta chave abre os dados e mostra a senha.\r\n` +
         `Guarde-a SEPARADA da senha (por exemplo, em envelope lacrado com o presidente do Conselho).\r\n`
       : `Rol — senha de acesso\r\n\r\nIgreja: ${igreja}\r\nSenha:  ${senha}\r\n\r\n` +
         `Registrada em ${dataExtenso(hoje())}.\r\nSem esta senha não é possível abrir os dados desta igreja.\r\n` +
         `Guarde este arquivo em local seguro (pendrive, cofre, envelope lacrado com o Conselho).\r\n`;
-    const r = await ponte().salvarTexto(`${rec ? 'Chave de recuperacao' : 'Senha'} - ${igreja}.txt`, texto);
+    const r = await ponte().salvarTexto(`${rec ? 'Chave de recuperacao' : 'Senha'}${area ? ` da ${area}` : ''} - ${igreja}.txt`, texto);
     if (r.caminho) toast('ok', `${rec ? 'Chave salva' : 'Senha salva'} em ${r.caminho}`);
   };
   return (

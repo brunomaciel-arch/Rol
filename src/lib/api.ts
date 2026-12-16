@@ -22,6 +22,7 @@ declare global {
       registrarErro: (info: { origem: string; mensagem: string; pilha?: string; tela?: string }) => Promise<void>;
       atualizacao: (acao: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar', extra?: { automatica?: boolean }) => Promise<EstadoAtualizacao & { erro?: string }>;
       onAtualizacao: (fn: (e: EstadoAtualizacao) => void) => () => void;
+      onNuvem?: (fn: (e: unknown) => void) => () => void;
     };
   }
 }

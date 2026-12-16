@@ -1,0 +1,9 @@
+{
+  "_leia": "Configuração pública do Firebase do Rol. Veja docs/FIREBASE.md. Nada aqui é segredo: a segurança está nas regras do Firestore (firestore.rules) e na cifragem dos dados.",
+  "ativo": false,
+  "projectId": "",
+  "apiKey": "",
+  "googleClientId": "",
+  "googleClientSecret": "",
+  "formularioUrl": ""
+}

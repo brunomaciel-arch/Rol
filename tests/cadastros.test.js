@@ -21,7 +21,7 @@ const chamar = async (metodo, url, corpo, binario) => {
 /** Faz exatamente o que o formulário faz no navegador (WebCrypto). */
 async function cifrarComoFormulario(html, payload) {
   // Sem depender de quebra de linha (LF no Linux, CRLF no Windows).
-  const achado = /const CFG = (\{[\s\S]*?\});/.exec(html);
+  const achado = /(?:const|let) CFG = (\{[\s\S]*?\});/.exec(html);
   assert.ok(achado, 'configuração não encontrada no formulário gerado');
   const cfg = JSON.parse(achado[1]);
   const { subtle } = globalThis.crypto;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PlanoVisitacao } from './Visitacao';
+import { Aconselhamentos } from './Aconselhamentos';
 import {
   BookOpen, Plus, Pencil, Trash2, Printer, Phone, Mail, Landmark, CalendarDays, Plane, AlertTriangle,
   Mic, Droplets, Church, HeartHandshake, GraduationCap, Gavel, Compass, Sparkles, ShieldPlus,
@@ -77,7 +78,7 @@ type Aba = 'atividades' | 'relatorio' | 'licencas' | 'atribuicoes';
 // =====================================================================
 export function Pastoral() {
   const [params, setParams] = useSearchParams();
-  const secao = params.get('secao') === 'visitacao' ? 'visitacao' : 'pastores';
+  const secao = (['visitacao', 'aconselhamentos'] as const).find((s) => s === params.get('secao')) ?? 'pastores';
   const { dados: cat } = useDados<CatalogoPastoral>('/pastoral/catalogo');
   const { dados: pastores, erro, carregando, recarregar } = useDados<Pastor[]>('/pastoral');
   const [selecionado, setSelecionado] = useState<number | null>(null);
@@ -113,18 +114,21 @@ export function Pastoral() {
       />
 
       <div className="nao-imprimir mb-6">
-        <Abas<'pastores' | 'visitacao'>
+        <Abas<'pastores' | 'visitacao' | 'aconselhamentos'>
           ativa={secao}
-          aoMudar={(s) => setParams(s === 'visitacao' ? { secao: 'visitacao' } : {})}
+          aoMudar={(s) => setParams(s === 'pastores' ? {} : { secao: s })}
           abas={[
             { id: 'pastores', rotulo: 'Pastores e atos pastorais' },
             { id: 'visitacao', rotulo: 'Plano de visitação' },
+            { id: 'aconselhamentos', rotulo: 'Aconselhamentos' },
           ]}
         />
       </div>
 
       {secao === 'visitacao' ? (
         <PlanoVisitacao />
+      ) : secao === 'aconselhamentos' ? (
+        <Aconselhamentos />
       ) : !pastores?.length ? (
         <Cartao>
           <Vazio

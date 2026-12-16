@@ -135,21 +135,47 @@ export function Dialogo({ aberto, aoFechar, titulo, subtitulo, children, rodape,
   largura?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const idTitulo = useId();
+  const fechar = useRef(aoFechar);
+  fechar.current = aoFechar;
   useEffect(() => {
     if (!aberto) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar();
-    window.addEventListener('keydown', esc);
-    const foco = ref.current?.querySelector<HTMLElement>('input, select, textarea');
-    foco?.focus();
-    return () => window.removeEventListener('keydown', esc);
-  }, [aberto, aoFechar]);
+    // Acessibilidade: foco vai para o diálogo, fica preso dentro dele (Tab) e volta ao fechar.
+    const anterior = document.activeElement as HTMLElement | null;
+    const focaveis = () =>
+      [...(ref.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])].filter((e) => e.offsetParent !== null);
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        fechar.current();
+      } else if (e.key === 'Tab') {
+        const f = focaveis();
+        if (!f.length) return;
+        const [primeiro, ultimo] = [f[0], f[f.length - 1]];
+        if (e.shiftKey && document.activeElement === primeiro) {
+          e.preventDefault();
+          ultimo.focus();
+        } else if (!e.shiftKey && document.activeElement === ultimo) {
+          e.preventDefault();
+          primeiro.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', tecla);
+    const campo = ref.current?.querySelector<HTMLElement>('[autofocus], input:not([type=hidden]):not([readonly]), select, textarea');
+    (campo ?? ref.current)?.focus();
+    return () => {
+      window.removeEventListener('keydown', tecla);
+      if (anterior && document.contains(anterior)) anterior.focus();
+    };
+  }, [aberto]);
   if (!aberto) return null;
   return (
     <div className="nao-imprimir fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
-      <div ref={ref} role="dialog" aria-modal="true" className={cx('w-full rounded-xl border border-chumbo-600/70 bg-carvao-800 shadow-2xl shadow-black/60', largura)}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={idTitulo} tabIndex={-1} className={cx('w-full rounded-xl border border-chumbo-600/70 bg-carvao-800 shadow-2xl shadow-black/60 focus:outline-none', largura)}>
         <header className="flex items-start justify-between gap-4 border-b border-carvao-700 px-6 py-4">
           <div>
-            <h2 className="titulo text-2xl">{titulo}</h2>
+            <h2 id={idTitulo} className="titulo text-2xl">{titulo}</h2>
             {subtitulo && <p className="mt-1 text-xs text-chumbo-400">{subtitulo}</p>}
           </div>
           <button onClick={aoFechar} className="rounded p-1 text-chumbo-400 hover:bg-carvao-700 hover:text-white" aria-label="Fechar">
@@ -165,16 +191,28 @@ export function Dialogo({ aberto, aoFechar, titulo, subtitulo, children, rodape,
 
 // ---------------- Abas ----------------
 export function Abas<T extends string>({ abas, ativa, aoMudar }: { abas: { id: T; rotulo: ReactNode; n?: number }[]; ativa: T; aoMudar: (id: T) => void }) {
+  // Teclado (padrão WAI-ARIA): setas esquerda/direita, Home e End trocam de aba.
+  const teclas = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const i = abas.findIndex((a) => a.id === ativa);
+    const alvo = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: abas.length - 1 }[e.key];
+    if (alvo === undefined) return;
+    e.preventDefault();
+    const j = (alvo + abas.length) % abas.length;
+    aoMudar(abas[j].id);
+    requestAnimationFrame(() => (e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')[j] ?? null)?.focus());
+  };
   return (
-    <div className="nao-imprimir flex gap-1 overflow-x-auto overflow-y-hidden border-b border-carvao-700" role="tablist">
+    <div className="nao-imprimir flex gap-1 overflow-x-auto overflow-y-hidden border-b border-carvao-700" role="tablist" onKeyDown={teclas}>
       {abas.map((a) => (
         <button
           key={a.id}
           role="tab"
+          type="button"
           aria-selected={a.id === ativa}
+          tabIndex={a.id === ativa ? 0 : -1}
           onClick={() => aoMudar(a.id)}
           className={cx(
-            '-mb-px flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors',
+            '-mb-px flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ouro-500',
             a.id === ativa ? 'border-ouro-500 text-white' : 'border-transparent text-chumbo-400 hover:text-chumbo-200',
           )}
         >
