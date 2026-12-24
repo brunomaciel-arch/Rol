@@ -217,6 +217,8 @@ server/
 │   ├── oficiais.js        mandatos, disponibilidade, eméritos, quóruns, elegibilidade
 │   ├── assembleia.js      votantes, impedidos, elegíveis, quórum e maioria
 │   ├── pastoral.js        atribuições do ministro, tipos de ato, férias e licenças
+│   ├── formato-ata.js     formato das atas por livro e marcas de destaque
+│   ├── conferencia-ata.js conferência do texto antes de lavrar
 │   └── datas.js
 └── rotas/                 membros (e busca), movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros,
                            importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes,
@@ -236,6 +238,7 @@ tests/recursos.test.js     9 cenários (recuperação, segunda pasta, planilha, 
 tests/v12.test.js          3 cenários (famílias e plano de visitação, lista para comunicação, relatório ao Presbitério)
 tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
 tests/v13-nuvem.test.js    11 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada)
+tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
 ```
 
 ## Busca de membros
@@ -263,6 +266,10 @@ Segue o **Regulamento para Confecção de Atas dos Concílios da IPB** (Manual P
 - **Texto gerado** pelo modelo (o padrão, ou um da igreja): parágrafo único, justificado, com as **notas de rodapé obrigatórias** (art. 6º §9º — número, data e hora de início; presentes e ausentes; ata anterior; cada assunto; término). O texto pode ser ajustado à mão.
 - **Lavrar**: o Rol mede quantas folhas a ata ocupa (A4, Times 12, margens de 3 cm), numera as folhas em sequência no canto superior direito, preenche com hífens as linhas que sobram depois da assinatura do secretário (art. 6º §7º) e torna a ata **imutável** — nem a API nem o banco aceitam alteração (art. 13). Correções, só por **auto de correção, emenda ou acréscimo** (art. 15), lavrado em seguida no livro.
 - **Imprimir / PDF**: cada ata, os termos ou o livro inteiro.
+
+- **Formato por livro** (*Livros → Formato das atas*), uniforme como pede o art. 6º §7º: **Seções em destaque** (subtítulos em negrito, cargos sublinhados, linhas numeradas, data e hora por extenso, assinatura na linha do texto e hífens até o fim da folha) ou **Texto corrido**. Fonte, linhas, assinaturas e lugar das resoluções podem ser ajustados. A ata lavrada guarda o formato em que foi lavrada.
+- **Expediente**: documentos recebidos numerados (Doc. nº 1, 2…), com a origem. **Resoluções**: uma por linha, enumeradas a), b), c), com registro opcional da **votação**. Também visitantes e reunião por videoconferência.
+- **Conferência antes de lavrar**: compara horas, datas e números por extenso com os algarismos, as notas de rodapé, presenças, votos e a numeração dos documentos. Só avisa; a decisão é do secretário.
 
 ## Cartas e certidões
 

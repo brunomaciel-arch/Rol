@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Suspense, useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet, ChevronDown, type LucideIcon } from 'lucide-react';
 import { PaletaBusca, useAtalhoBusca } from './Busca';
 import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
@@ -11,22 +11,57 @@ import { Marca } from './Marca';
 import { AvisosNuvem, IndicadorNuvem } from './StatusNuvem';
 import { useNuvem } from '../lib/nuvem';
 
-const NAV = [
-  { para: '/painel', rotulo: 'Painel', icone: LayoutDashboard, fim: true },
-  { para: '/rol', rotulo: 'Rol de membros', icone: Users },
-  { para: '/comunicacao', rotulo: 'Lista para comunicação', icone: Megaphone },
-  { para: '/cadastros', rotulo: 'Cadastros recebidos', icone: Inbox },
-  { para: '/movimentacoes', rotulo: 'Movimentações', icone: ArrowLeftRight },
-  { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
-  { para: '/atas', rotulo: 'Atas do Conselho', icone: ScrollText },
-  { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },
-  { para: '/relatorio-anual', rotulo: 'Relatório ao Presbitério', icone: ClipboardList },
-  { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
-  { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
-  { para: '/tesouraria', rotulo: 'Tesouraria', icone: Wallet },
-  { para: '/aniversarios', rotulo: 'Aniversários e bodas', icone: Cake },
-  { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
+interface ItemNav {
+  para: string;
+  rotulo: string;
+  icone: LucideIcon;
+}
+
+const PAINEL: ItemNav = { para: '/painel', rotulo: 'Painel', icone: LayoutDashboard };
+const SECOES: { id: string; rotulo: string; itens: ItemNav[] }[] = [
+  {
+    id: 'membros',
+    rotulo: 'Membros',
+    itens: [
+      { para: '/rol', rotulo: 'Rol de membros', icone: Users },
+      { para: '/cadastros', rotulo: 'Cadastros recebidos', icone: Inbox },
+      { para: '/movimentacoes', rotulo: 'Movimentações', icone: ArrowLeftRight },
+      { para: '/aniversarios', rotulo: 'Aniversários e bodas', icone: Cake },
+      { para: '/comunicacao', rotulo: 'Lista para comunicação', icone: Megaphone },
+    ],
+  },
+  {
+    id: 'conselho',
+    rotulo: 'Conselho e secretaria',
+    itens: [
+      { para: '/atas', rotulo: 'Atas do Conselho', icone: ScrollText },
+      { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
+      { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
+      { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },
+      { para: '/relatorio-anual', rotulo: 'Relatório ao Presbitério', icone: ClipboardList },
+    ],
+  },
+  {
+    id: 'vida',
+    rotulo: 'Vida da igreja',
+    itens: [
+      { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
+      { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
+    ],
+  },
+  { id: 'financas', rotulo: 'Finanças', itens: [{ para: '/tesouraria', rotulo: 'Tesouraria', icone: Wallet }] },
 ];
+
+// Seções recolhidas do menu: preferência deste computador, sem nenhum dado da igreja.
+const CHAVE_MENU = 'rol.menu.recolhidas';
+function lerRecolhidas(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_MENU) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
 
 interface Status {
   tamanho: number;
@@ -40,6 +75,16 @@ export function Layout() {
   const { pathname } = useLocation();
   const { dados: fila } = useDados<{ pendentes: number }>('/cadastros/config', [pathname]);
   const [busca, setBusca] = useState(false);
+  const [recolhidas, setRecolhidas] = useState(lerRecolhidas);
+  const alternar = (id: string) => {
+    const novas = recolhidas.includes(id) ? recolhidas.filter((x) => x !== id) : [...recolhidas, id];
+    setRecolhidas(novas);
+    try {
+      localStorage.setItem(CHAVE_MENU, JSON.stringify(novas));
+    } catch {
+      /* sem armazenamento: vale só para esta sessão */
+    }
+  };
   const abrirBusca = useCallback(() => setBusca(true), []);
   useAtalhoBusca(abrirBusca);
   const { estado: nuvem, setEstado: setNuvem } = useNuvem();
@@ -77,30 +122,39 @@ export function Layout() {
           </button>
         </div>
         <div className="linha-ouro mx-5 my-4 opacity-30" />
-        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3" aria-label="Seções">
-          {NAV.map(({ para, rotulo, icone: Icone, fim }) => (
-            <NavLink
-              key={para}
-              to={para}
-              end={fim}
-              className={({ isActive }) =>
-                cx(
-                  'group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-                  isActive ? 'bg-carvao-700/80 text-white' : 'text-chumbo-400 hover:bg-carvao-750 hover:text-chumbo-200',
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icone aria-hidden className={cx('size-4', isActive ? 'text-ouro-400' : 'text-chumbo-500 group-hover:text-chumbo-300')} />
-                  {rotulo}
-                  {para === '/cadastros' && !!fila?.pendentes && (
-                    <span className="ml-auto rounded-full bg-ouro-500/20 px-1.5 text-[10px] text-ouro-300 tabular-nums" aria-label={`${fila.pendentes} pendentes`}>{fila.pendentes}</span>
-                  )}
-                </>
-              )}
-            </NavLink>
-          ))}
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3" aria-label="Seções">
+          <LinkNav item={PAINEL} />
+          {SECOES.map((sec) => {
+            // A seção da tela atual fica sempre aberta (a ficha do membro pertence ao rol).
+            const atual = sec.itens.some((x) => x.para === `/${area === 'membros' ? 'rol' : area}`);
+            const aberta = atual || !recolhidas.includes(sec.id);
+            const pendentes = sec.id === 'membros' ? (fila?.pendentes ?? 0) : 0;
+            return (
+              <div key={sec.id} className="mt-2">
+                <h2>
+                  <button
+                    type="button"
+                    aria-expanded={aberta}
+                    aria-controls={`menu-${sec.id}`}
+                    aria-disabled={atual || undefined}
+                    onClick={() => !atual && alternar(sec.id)}
+                    className={cx('group flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[11px] font-medium tracking-wider uppercase', atual ? 'cursor-default text-ouro-400' : 'text-chumbo-400 hover:text-chumbo-200')}
+                  >
+                    {sec.rotulo}
+                    {!aberta && !!pendentes && <Pendentes n={pendentes} />}
+                    {!atual && <ChevronDown aria-hidden className={cx('size-3.5 text-chumbo-500 transition-transform group-hover:text-chumbo-300', (aberta || !pendentes) && 'ml-auto', !aberta && '-rotate-90')} />}
+                  </button>
+                </h2>
+                <div id={`menu-${sec.id}`} hidden={!aberta} className="space-y-0.5">
+                  {sec.itens.map((item) => (
+                    <LinkNav key={item.para} item={item} ativo={item.para === '/rol' && area === 'membros'}>
+                      {item.para === '/cadastros' && !!pendentes && <Pendentes n={pendentes} />}
+                    </LinkNav>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </nav>
         <div className="px-3 pb-2">
           <NavLink
@@ -128,6 +182,29 @@ export function Layout() {
     </div>
   );
 }
+
+function LinkNav({ item: { para, rotulo, icone: Icone }, ativo, children }: { item: ItemNav; ativo?: boolean; children?: ReactNode }) {
+  return (
+    <NavLink
+      to={para}
+      className={({ isActive }) =>
+        cx('group flex items-center gap-3 rounded-md px-3 py-1.5 text-sm transition-colors', isActive || ativo ? 'bg-carvao-700/80 text-white' : 'text-chumbo-400 hover:bg-carvao-750 hover:text-chumbo-200')
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icone aria-hidden className={cx('size-4', isActive || ativo ? 'text-ouro-400' : 'text-chumbo-500 group-hover:text-chumbo-300')} />
+          {rotulo}
+          {children}
+        </>
+      )}
+    </NavLink>
+  );
+}
+
+const Pendentes = ({ n }: { n: number }) => (
+  <span className="ml-auto rounded-full bg-ouro-500/20 px-1.5 text-[10px] text-ouro-300 tabular-nums" aria-label={`${n} pendentes`}>{n}</span>
+);
 
 function IndicadorArmazenamento() {
   const { dados } = useDados<Status>('/sistema/status');
