@@ -86,12 +86,14 @@ function criarApp() {
   // eslint-disable-next-line no-unused-vars
   a.use((err, req, res, _next) => {
     const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
-    if (status >= 500) {
+    // Falta de internet (503) e recusas da nuvem têm status próprio: não são erros internos.
+    const interno = status >= 500 && !err.status;
+    if (interno) {
       console.error(err);
       // Só o método e o caminho (sem parâmetros nem corpo): nada de dados de membros no registro.
       registrarErro('Erro interno ao atender pedido', err, { rota: `${req.method} ${req.path.replace(/\/\d+(?=\/|$)/g, '/:id')}` });
     }
-    const msg = status >= 500 ? `Erro interno: ${err.message}` : err.message;
+    const msg = interno ? `Erro interno: ${err.message}` : err.message;
     res.status(status).json({
       erro: msg,
       ...(err.codigo ? { codigo: err.codigo } : {}),

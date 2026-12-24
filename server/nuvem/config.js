@@ -31,6 +31,8 @@ export function lerConfig() {
     apiKey: String(bruto.apiKey || '').trim(),
     googleClientId: String(bruto.googleClientId || '').trim(),
     googleClientSecret: String(bruto.googleClientSecret || '').trim(),
+    // Espaço de anexos por igreja na nuvem. O teto que vale é o das regras (firestore.rules).
+    anexosBytes: Math.max(0, Number(bruto.anexosMB ?? 40)) * 1_000_000,
     formularioUrl: String(bruto.formularioUrl || '').trim() || (projectId ? `https://${projectId}.web.app/cadastro/` : ''),
     urls: {
       auth: emuAuth ? `http://${emuAuth}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1',

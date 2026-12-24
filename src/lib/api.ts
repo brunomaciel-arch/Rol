@@ -9,7 +9,9 @@ declare global {
   interface Window {
     secretaria?: {
       api: (pedido: { metodo: string; url: string; corpo?: unknown; binario?: Uint8Array; cabecalhos?: Record<string, string> }) => Promise<RespostaPonte>;
-      exportar: (formato: 'protegido' | 'json' | 'db', senha: string) => Promise<RespostaPonte>;
+      exportar: (formato: 'protegido' | 'json' | 'db', senha: string, semAnexosAusentes?: boolean) => Promise<RespostaPonte>;
+      /** Caminho no disco de um arquivo escolhido pelo usuário. */
+      caminhoDe: (f: File) => string;
       salvarTexto: (nome: string, conteudo: string) => Promise<{ caminho?: string; cancelado?: boolean }>;
       abrirPastaDados: () => Promise<void>;
       baixar: (url: string, corpo?: unknown) => Promise<RespostaPonte>;
@@ -82,6 +84,11 @@ function tratar<T>(r: RespostaPonte): T {
 async function req<T>(metodo: string, url: string, corpo?: unknown, cabecalhos?: Record<string, string>): Promise<T> {
   const p = ponte();
   let binario: Uint8Array | undefined;
+  if (corpo instanceof File && /^\/sistema\/(restaurar|perfis\/importar)$/.test(url)) {
+    // Os anexos de um backup externo ficam numa pasta ao lado do arquivo.
+    const caminho = p.caminhoDe(corpo);
+    if (caminho) cabecalhos = { ...cabecalhos, 'x-origem': encodeURIComponent(caminho) };
+  }
   if (corpo instanceof Blob) {
     binario = new Uint8Array(await corpo.arrayBuffer());
     corpo = undefined;
@@ -95,8 +102,8 @@ export const api = {
   put: <T>(url: string, corpo?: unknown) => req<T>('PUT', url, corpo ?? {}),
   del: <T>(url: string, corpo?: unknown) => req<T>('DELETE', url, corpo ?? {}),
   /** Exporta todos os dados (exige a senha). Retorna o caminho salvo, ou null se cancelado. */
-  exportar: async (formato: 'protegido' | 'json' | 'db', senha: string) => {
-    const r = tratar<{ caminho?: string; cancelado?: boolean }>(await ponte().exportar(formato, senha));
+  exportar: async (formato: 'protegido' | 'json' | 'db', senha: string, semAnexosAusentes = false) => {
+    const r = tratar<{ caminho?: string; cancelado?: boolean }>(await ponte().exportar(formato, senha, semAnexosAusentes));
     return r.cancelado ? null : r.caminho ?? null;
   },
   /** Gera um arquivo no núcleo e o salva onde o usuário escolher. Retorna o caminho, ou null se cancelado. */

@@ -5,7 +5,8 @@
 // guarda o banco SQLite inteiro cifrado com AES-256-GCM; sem a senha ou a chave de recuperação
 // não é possível lê-lo nem alterá-lo (o GCM detecta qualquer adulteração).
 //
-// Formato v2 (atual):
+// Formato v3 (atual): igual ao v2, com o banco COMPACTADO (gzip) antes de cifrar.
+// Formato v2 (até a 1.4, ainda lido):
 //   "SIPB" (4) · 2 (1) · tamanho do cabeçalho (4, BE) · cabeçalho JSON · iv (12) · tag (16) · dados
 //   O banco é cifrado com uma CHAVE DE DADOS aleatória. O cabeçalho traz "cofres" (slots): a chave
 //   de dados cifrada uma vez com a senha e, se houver, outra vez com a chave de recuperação
@@ -14,10 +15,12 @@
 //   "SIPB" (4) · 1 (1) · sal (16) · iv (12) · tag (16) · dados — chave derivada direto da senha.
 
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 const MAGICO = Buffer.from('SIPB');
 const VERSAO = 1;
 const VERSAO2 = 2;
+const VERSAO3 = 3;
 const CAB = 4 + 1 + 16 + 12 + 16;
 // Alfabeto sem caracteres ambíguos (sem 0/O, 1/I/L): 31 símbolos ≈ 4,95 bits cada.
 const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -78,6 +81,12 @@ export function ehArquivoProtegido(buf) {
 }
 
 const versaoDe = (buf) => (ehArquivoProtegido(buf) ? buf[4] : null);
+const temCofres = (buf) => [VERSAO2, VERSAO3].includes(versaoDe(buf));
+/** Decifra o corpo de um arquivo com cofres (v2 ou v3, este compactado). */
+function abrirCorpo(buf, chaveDados, iv, tag, corpo) {
+  const dados = desgcm(chaveDados, iv, tag, corpo);
+  return versaoDe(buf) === VERSAO3 ? zlib.gunzipSync(dados) : dados;
+}
 
 export function cifrarGcm(chave, dados) {
   return gcm(chave, dados);
@@ -175,13 +184,13 @@ export function comSenhaLivre(sessao, senha) {
  */
 export function abrirComCofre(buf, segredo, tipos) {
   if (!String(segredo ?? '').trim()) throw erroSenha(401, 'Informe a senha.', 'SENHA_INCORRETA');
-  if (versaoDe(buf) !== VERSAO2) throw erroSenha(422, 'Dados protegidos em formato não reconhecido.');
+  if (!temCofres(buf)) throw erroSenha(422, 'Dados protegidos em formato não reconhecido.');
   const { cofres, iv, tag, corpo } = lerV2(buf);
   for (const cofre of cofres.filter((c) => tipos.includes(c.tipo))) {
     const chaveDados = abrirCofre(cofre, segredo);
     if (!chaveDados) continue;
     try {
-      return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
+      return { dados: abrirCorpo(buf, chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
     } catch {
       throw erroSenha(422, 'Dados protegidos corrompidos ou adulterados.');
     }
@@ -194,21 +203,21 @@ export function abrirComCofre(buf, segredo, tipos) {
  * Retorna os dados e a sessão do arquivo, ou null se o arquivo usa outra chave de dados.
  */
 export function abrirComChaveDados(buf, chaveDados) {
-  if (versaoDe(buf) !== VERSAO2) return null;
+  if (!temCofres(buf)) return null;
   const { cofres, iv, tag, corpo } = lerV2(buf);
   try {
-    return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres } };
+    return { dados: abrirCorpo(buf, chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres } };
   } catch {
     return null;
   }
 }
 
-export function cifrarV2(dados, sessao) {
+export function cifrarArquivo(dados, sessao) {
   const cab = Buffer.from(JSON.stringify({ cofres: sessao.cofres }), 'utf8');
   const tam = Buffer.alloc(4);
   tam.writeUInt32BE(cab.length);
-  const { iv, tag, corpo } = gcm(sessao.chaveDados, dados);
-  return Buffer.concat([MAGICO, Buffer.from([VERSAO2]), tam, cab, iv, tag, corpo]);
+  const { iv, tag, corpo } = gcm(sessao.chaveDados, zlib.gzipSync(dados, { level: 5 }));
+  return Buffer.concat([MAGICO, Buffer.from([VERSAO3]), tam, cab, iv, tag, corpo]);
 }
 
 function lerV2(buf) {
@@ -226,7 +235,7 @@ function lerV2(buf) {
 
 /** Diz se o arquivo pode ser aberto com uma chave de recuperação. */
 export function arquivoTemRecuperacao(buf) {
-  return versaoDe(buf) === VERSAO2 && lerV2(buf).cofres.some((c) => c.tipo === 'recuperacao');
+  return temCofres(buf) && lerV2(buf).cofres.some((c) => c.tipo === 'recuperacao');
 }
 
 /**
@@ -241,7 +250,7 @@ export function abrirComSenha(buf, segredo) {
     const chave = derivarChave(segredo, Buffer.from(salDe(buf)));
     return { dados: decifrar(buf, chave), sessao: novaSessao(segredo), via: 'senha' };
   }
-  if (v !== VERSAO2) throw erroSenha(422, ehArquivoProtegido(buf) ? 'Versão do arquivo protegido não suportada.' : 'Arquivo não reconhecido como dados protegidos do Rol.');
+  if (!temCofres(buf)) throw erroSenha(422, ehArquivoProtegido(buf) ? 'Versão do arquivo protegido não suportada.' : 'Arquivo não reconhecido como dados protegidos do Rol.');
   const { cofres, iv, tag, corpo } = lerV2(buf);
   // A chave de recuperação tem 32 caracteres; a senha, 24: tenta primeiro o cofre provável.
   const provavel = normalizarSenha(segredo).length > 24 ? 'recuperacao' : 'senha';
@@ -250,7 +259,7 @@ export function abrirComSenha(buf, segredo) {
     const chaveDados = abrirCofre(cofre, segredo);
     if (!chaveDados) continue;
     try {
-      return { dados: desgcm(chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
+      return { dados: abrirCorpo(buf, chaveDados, iv, tag, corpo), sessao: { chaveDados, cofres }, via: cofre.tipo };
     } catch {
       throw erroSenha(422, 'Arquivo protegido corrompido ou adulterado.');
     }

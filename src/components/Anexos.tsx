@@ -4,10 +4,12 @@ import { useRef, useState } from 'react';
 import { Download, Eye, FileText, Image as Imagem, Paperclip, Trash2 } from 'lucide-react';
 import { api, ApiErro, ponte } from '../lib/api';
 import { useToast } from '../lib/contexto';
+import { reduzirImagem } from '../lib/imagem';
 import { tamanhoBR, type Anexo } from '../lib/oficio';
 import { Botao } from './ui';
 
-export async function enviarAnexo(id: number, f: File) {
+export async function enviarAnexo(id: number, original: File) {
+  const f = await reduzirImagem(original);
   await api.post(`/correspondencias/${id}/anexos`, f, { 'x-nome': encodeURIComponent(f.name) });
 }
 
@@ -44,6 +46,7 @@ export function Anexos({ id, anexos, rotulo, aoMudar }: { id: number; anexos: An
       const r = await ponte().anexo(a.id, acao);
       if (r.erro) throw new Error(r.erro);
       if (r.caminho) toast('ok', `Arquivo salvo em ${r.caminho}`);
+      if (!a.local) aoMudar();
     });
   return (
     <div className="space-y-2">
@@ -52,7 +55,7 @@ export function Anexos({ id, anexos, rotulo, aoMudar }: { id: number; anexos: An
         return (
           <div key={a.id} className="flex items-center gap-2 rounded-md border border-carvao-700 bg-carvao-900/40 px-3 py-2">
             <Icone aria-hidden className="size-4 shrink-0 text-ouro-400" />
-            <span className="min-w-0 flex-1 truncate text-sm text-chumbo-200" title={a.nome}>{a.nome} <span className="text-xs text-chumbo-400">{tamanhoBR(a.tamanho)}</span></span>
+            <span className="min-w-0 flex-1 truncate text-sm text-chumbo-200" title={a.nome}>{a.nome} <span className="text-xs text-chumbo-400">{tamanhoBR(a.tamanho)}{!a.local && ' · ainda não está neste computador'}</span></span>
             {remover === a.id ? (
               <>
                 <Botao tamanho="sm" variante="perigo" onClick={() => tentar(async () => { await api.del(`/correspondencias/anexos/${a.id}`); setRemover(null); aoMudar(); })}>Apagar arquivo</Botao>
@@ -69,7 +72,7 @@ export function Anexos({ id, anexos, rotulo, aoMudar }: { id: number; anexos: An
         );
       })}
       <EscolherArquivo rotulo={rotulo} ocupado={ocupado} aoEscolher={(f) => tentar(async () => { await enviarAnexo(id, f); aoMudar(); })} />
-      <p className="text-[11px] text-chumbo-400">PDF, JPG ou PNG de até 3 MB. O arquivo fica cifrado dentro da igreja e vai junto nos backups.</p>
+      <p className="text-[11px] text-chumbo-400">PDF, JPG ou PNG de até 10 MB. Fotos grandes são reduzidas; PDFs ficam intactos. O arquivo fica cifrado.</p>
     </div>
   );
 }

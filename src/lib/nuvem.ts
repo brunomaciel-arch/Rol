@@ -48,6 +48,7 @@ export interface EstadoNuvem {
     presenca: Presenca[];
     formulario: { aberto: boolean; link: string | null } | null;
     recebidos: number;
+    anexos: null | { ligados: boolean; enviando: boolean; erro: string | null; ocupado: number; limite: number; semEspaco: number };
   };
 }
 

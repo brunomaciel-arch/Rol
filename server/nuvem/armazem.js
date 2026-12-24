@@ -2,6 +2,9 @@
 //
 //   igrejas/{gid}                 quem tem acesso (membros, convites) e a versão atual
 //   igrejas/{gid}/partes/{n}      o arquivo cifrado da igreja, em pedaços (máx. 750 KB cada)
+//   igrejas/{gid}/anexos/{a}      um arquivo anexado (tamanho e resumo), com os pedaços em partes/{n};
+//                                 enviado uma vez só e baixado quando alguém o abre
+//   igrejas/{gid}/uso/anexos      quanto os anexos ocupam (as regras não deixam passar do teto)
 //   igrejas/{gid}/presenca/{id}   quem está com a igreja aberta agora (nome e área da tela)
 //   igrejas/{gid}/cadastros/{id}  caixa de entrada do formulário online (cadastros cifrados)
 //   formularios/{gid}             dados públicos do formulário: nome da igreja e chave pública
@@ -13,6 +16,10 @@ import { ErroNuvem } from './http.js';
 
 export const TAM_PARTE = 750_000;
 export const MAX_PARTES = 9; // ~6,7 MB (um envio ao Firestore aceita até 10 MiB)
+
+/** Pedaços de um anexo por gravação: envios menores resistem melhor a internet lenta. */
+const PARTES_POR_ENVIO = 2;
+export const partesDe = (tamanho) => Math.max(1, Math.ceil(tamanho / TAM_PARTE));
 
 export function fatiar(bytes) {
   const partes = [];
@@ -51,6 +58,26 @@ export function criarArmazem(fs) {
     const d = await fs.ler(caminhoIgreja(gid));
     if (!d) throw new ErroNuvem('Esta igreja não está mais na nuvem.', { status: 404, codigo: 'REMOVIDA' });
     return resumo(d);
+  }
+
+  /** Soma (ou tira) um anexo do total da igreja, na mesma gravação em que ele entra (ou sai). */
+  async function mudarUso(gid, arquivo, diferenca, escritas) {
+    const uso = `${caminhoIgreja(gid)}/uso/anexos`;
+    for (let tentativa = 0; ; tentativa++) {
+      const d = await fs.ler(uso);
+      try {
+        await fs.gravar([
+          ...escritas,
+          { atualizar: uso, campos: { bytes: (d?.dados.bytes ?? 0) + diferenca, ultimo: arquivo }, precondicao: d ? { updateTime: d.updateTime } : { existe: false } },
+        ]);
+        return;
+      } catch (e) {
+        // Outro computador mexeu no total ao mesmo tempo: lê de novo e repete.
+        if (tentativa >= 2 || !['CONFLITO', 'SEM_PERMISSAO'].includes(e?.codigo)) throw e;
+        const agora = await fs.ler(uso);
+        if (agora?.updateTime === d?.updateTime) throw e;
+      }
+    }
   }
 
   return {
@@ -171,6 +198,8 @@ export function criarArmazem(fs) {
     /** Apaga a igreja da nuvem (só quem criou): pedaços, caixa de entrada, presença e formulário. */
     async apagar(gid) {
       const d = await lerOuFalhar(gid);
+      for (const a of await this.listarAnexos(gid)) await this.apagarAnexo(gid, a.arquivo);
+      await fs.gravar([{ apagar: `${caminhoIgreja(gid)}/uso/anexos` }]);
       const extras = [...(await fs.listar(`${caminhoIgreja(gid)}/cadastros`, { limite: 300 })), ...(await fs.listar(`${caminhoIgreja(gid)}/presenca`, { limite: 100 }))];
       await fs.gravar([
         ...Array.from({ length: d.partes || 0 }, (_, i) => ({ apagar: `${caminhoIgreja(gid)}/partes/${i}` })),
@@ -178,6 +207,63 @@ export function criarArmazem(fs) {
         { apagar: `formularios/${gid}` },
       ]);
       await fs.gravar([{ apagar: caminhoIgreja(gid) }]);
+    },
+
+    // ------------------------------------------------ anexos
+    async listarAnexos(gid) {
+      return (await fs.listarTudo(`${caminhoIgreja(gid)}/anexos`)).map((d) => ({ arquivo: d.id, tamanho: d.dados.tamanho, sha256: d.dados.sha256, completo: d.dados.completo, criado_em: d.dados.criado_em }));
+    },
+
+    /**
+     * Envia um anexo já cifrado. Primeiro reserva o espaço (as regras recusam passar do teto),
+     * depois manda os pedaços e, no fim, marca como completo. Interrompido, recomeça de onde dá.
+     */
+    async enviarAnexo({ gid, arquivo, bytes, sha256, uid }) {
+      const caminho = `${caminhoIgreja(gid)}/anexos/${arquivo}`;
+      let atual = await fs.ler(caminho);
+      if (atual?.dados.completo) return;
+      if (atual && atual.dados.sha256 !== sha256) {
+        await this.apagarAnexo(gid, arquivo);
+        atual = null;
+      }
+      const partes = partesDe(bytes.length);
+      if (!atual) {
+        await mudarUso(gid, arquivo, bytes.length, [
+          { atualizar: caminho, campos: { tamanho: bytes.length, partes, sha256, completo: false, por: uid }, precondicao: { existe: false }, horaServidor: ['criado_em'] },
+        ]);
+      }
+      for (let i = 0; i < partes; i += PARTES_POR_ENVIO) {
+        const lote = [];
+        for (let n = i; n < Math.min(partes, i + PARTES_POR_ENVIO); n++) lote.push({ atualizar: `${caminho}/partes/${n}`, campos: { dados: bytes.subarray(n * TAM_PARTE, (n + 1) * TAM_PARTE) } });
+        await fs.gravar(lote);
+      }
+      await fs.gravar([{ atualizar: caminho, campos: { completo: true }, mascara: ['completo'], precondicao: { existe: true } }]);
+    },
+
+    /** Bytes cifrados do anexo, ou null se não estiver (inteiro) na nuvem. */
+    async baixarAnexo(gid, arquivo, conferirSha) {
+      const caminho = `${caminhoIgreja(gid)}/anexos/${arquivo}`;
+      const d = await fs.ler(caminho);
+      if (!d?.dados.completo) return null;
+      const partes = [];
+      for (let i = 0; i < d.dados.partes; i++) {
+        const p = await fs.ler(`${caminho}/partes/${i}`);
+        if (!p) return null;
+        partes.push(p.dados.dados);
+      }
+      const bytes = Buffer.concat(partes);
+      return conferirSha(bytes) === d.dados.sha256 ? bytes : null;
+    },
+
+    async apagarAnexo(gid, arquivo) {
+      const caminho = `${caminhoIgreja(gid)}/anexos/${arquivo}`;
+      const d = await fs.ler(caminho);
+      if (!d) return;
+      await fs.gravar([
+        { atualizar: caminho, campos: { completo: false }, mascara: ['completo'], precondicao: { existe: true } },
+        ...Array.from({ length: d.dados.partes }, (_, i) => ({ apagar: `${caminho}/partes/${i}` })),
+      ]);
+      await mudarUso(gid, arquivo, -d.dados.tamanho, [{ apagar: caminho }]);
     },
 
     // ------------------------------------------------ formulário online

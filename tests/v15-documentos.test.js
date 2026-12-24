@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.ROL_DADOS = mkdtempSync(join(tmpdir(), 'rol-v15-'));
 const { atender, inicializar } = await import('../server/app.js');
 inicializar();
-const { db, imagemCifrada } = await import('../server/db.js');
+const { db, perfil, imagemCifrada } = await import('../server/db.js');
+const { DIR_ANEXOS, dirAnexos, limparSemUso } = await import('../server/anexos.js');
 const ok = async (metodo, url, corpo) => {
   const r = await atender({ metodo, url, corpo });
   assert.ok(r.status < 400, `${metodo} ${url} → ${r.status} ${JSON.stringify(r.corpo)}`);
@@ -105,16 +107,73 @@ test('resposta a documento recebido dá baixa nele ao expedir', async () => {
   assert.equal(lista.itens.length, 1);
 });
 
-test('arquivos: tipo pelo conteúdo, limites, nome seguro, cifrados e devolvidos iguais', async () => {
+test('arquivos: tipo pelo conteúdo, limite, nome seguro; guardados à parte e cifrados', async () => {
   assert.equal((await anexar(recebido, Buffer.from('MZ executável'), 'nota.pdf')).status, 415);
-  assert.equal((await anexar(recebido, Buffer.concat([PDF, Buffer.alloc(3_000_001)]))).status, 413);
-  const a = await anexar(recebido, PDF, '../../Ofício nº 12.exe');
+  assert.equal((await anexar(recebido, Buffer.concat([PDF, Buffer.alloc(10_000_001)]))).status, 413);
+  const antes = imagemCifrada().length;
+  const grande = Buffer.concat([PDF, randomBytes(5_000_000)]);
+  const a = await anexar(recebido, grande, '../../Ofício nº 12.exe');
   assert.equal(a.status, 201);
+  assert.ok(imagemCifrada().length < antes + 50_000, 'o arquivo da igreja não cresce com o anexo');
   const r = await atender({ metodo: 'GET', url: `/correspondencias/anexos/${a.corpo.id}/arquivo` });
-  assert.ok(Buffer.from(r.binario).equals(PDF));
+  assert.ok(Buffer.from(r.binario).equals(grande));
   assert.match(r.arquivo, /^[^/\\]+\.pdf$/);
-  assert.ok(!imagemCifrada().includes('CONTEUDO-SIGILOSO'));
-  assert.equal((await ok('GET', `/correspondencias/${recebido}`)).anexos[0].tamanho, PDF.length);
+  const pasta = dirAnexos(perfil());
+  const [f] = readdirSync(pasta);
+  assert.ok(!readFileSync(join(pasta, f)).includes('CONTEUDO-SIGILOSO'), 'cifrado no disco');
+  const [x] = (await ok('GET', `/correspondencias/${recebido}`)).anexos;
+  assert.deepEqual([x.tamanho, x.local, x.chave, x.arquivo], [grande.length, true, undefined, undefined]);
+  // Arquivo adulterado é recusado.
+  const bytes = readFileSync(join(pasta, f));
+  const ruim = Buffer.from(bytes);
+  ruim[100] ^= 1;
+  writeFileSync(join(pasta, f), ruim);
+  assert.equal((await atender({ metodo: 'GET', url: `/correspondencias/anexos/${a.corpo.id}/arquivo` })).status, 422);
+  writeFileSync(join(pasta, f), bytes);
+  await ok('DELETE', `/correspondencias/anexos/${a.corpo.id}`);
+  await anexar(recebido, PDF, 'Convite.pdf');
+});
+
+test('anexos: backup protegido leva tudo; pasta externa leva uma vez; o apagado fica 30 dias', async () => {
+  const idAnexo = (await ok('GET', `/correspondencias/${recebido}`)).anexos[0].id;
+  const ler = async () => Buffer.from((await atender({ metodo: 'GET', url: `/correspondencias/anexos/${idAnexo}/arquivo` })).binario ?? []);
+  const pasta = dirAnexos(perfil());
+  const original = perfil();
+  const usado = db().prepare('SELECT arquivo FROM anexos').get().arquivo;
+
+  // Protegido: o anexo vai dentro do arquivo e volta para a pasta da igreja importada.
+  const e = await atender({ metodo: 'POST', url: '/sistema/exportar', corpo: { formato: 'protegido', senha } });
+  assert.ok(!Buffer.from(e.binario).includes('CONTEUDO-SIGILOSO'));
+  const externa = mkdtempSync(join(tmpdir(), 'rol-ext-'));
+  await ok('PUT', '/sistema/backup/externo', { pasta: externa });
+  await ok('POST', '/sistema/backup/externo/agora');
+  const sub = readdirSync(externa).find((f) => f.endsWith(' - anexos'));
+  assert.deepEqual(readdirSync(join(externa, sub)), [usado]);
+  const copia = readdirSync(externa).find((f) => f.endsWith('.sipb'));
+
+  // Num computador "novo" (sem a pasta de anexos), os dois caminhos recuperam o arquivo.
+  for (const [bin, origem] of [[e.binario, null], [readFileSync(join(externa, copia)), join(externa, copia)]]) {
+    await ok('POST', '/sistema/perfis/sair');
+    renameSync(DIR_ANEXOS, `${DIR_ANEXOS}-guardado`);
+    const r = await atender({ metodo: 'POST', url: '/sistema/perfis/importar', binario: bin, cabecalhos: { 'x-senha': senha, ...(origem ? { 'x-origem': encodeURIComponent(origem) } : {}) } });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.ok((await ler()).equals(PDF), origem ? 'pela pasta ao lado' : 'de dentro do arquivo');
+    assert.equal(db().prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'anexos_bytes'").get().n, 0);
+    const nome = (await ok('GET', '/sistema/igreja')).nome;
+    await ok('DELETE', `/sistema/perfis/${r.corpo.ativo}`, { confirmacao: nome });
+    rmSync(DIR_ANEXOS, { recursive: true, force: true });
+    renameSync(`${DIR_ANEXOS}-guardado`, DIR_ANEXOS);
+  }
+  await ok('POST', '/sistema/perfis/ativar', { id: original, senha });
+  assert.ok((await ler()).equals(PDF));
+
+  // Sem uso: só some depois de 30 dias.
+  const velho = readdirSync(pasta).find((f) => /^[0-9a-f]{32}$/.test(f) && f !== usado);
+  assert.ok(velho, 'o arquivo apagado no teste anterior ainda está lá');
+  limparSemUso(db(), pasta, Date.now() + 29 * 86400_000);
+  assert.ok(existsSync(join(pasta, velho)));
+  limparSemUso(db(), pasta, Date.now() + 31 * 86400_000);
+  assert.ok(!existsSync(join(pasta, velho)) && existsSync(join(pasta, usado)));
 });
 
 test('papel timbrado: valida o logotipo e guarda a escolha', async () => {
@@ -133,7 +192,8 @@ test('exportação JSON leva documentos, arquivos e colunas novas de volta', asy
   const r = await atender({ metodo: 'POST', url: '/sistema/restaurar', binario: e.binario });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(db().prepare('SELECT COUNT(*) n FROM correspondencias').get().n, antes);
-  assert.ok(Buffer.from(db().prepare('SELECT conteudo FROM anexos').get().conteudo).equals(PDF));
+  const an = db().prepare('SELECT id FROM anexos').get().id;
+  assert.ok(Buffer.from((await atender({ metodo: 'GET', url: `/correspondencias/anexos/${an}/arquivo` })).binario).equals(PDF));
   assert.equal(db().prepare('SELECT formato FROM atas WHERE id = ?').get(ata).formato, formato);
   assert.match(db().prepare('SELECT timbre FROM igreja').get().timbre, /simples/);
 });

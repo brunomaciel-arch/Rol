@@ -7,6 +7,8 @@
 // Ao lado de cada .sipb há um <id>.json com o que a tela inicial precisa mostrar (nome,
 // cidade, presbitério, quantidade de membros) — nenhum dado pessoal.
 //
+// Os arquivos anexados aos documentos ficam em dados/anexos/<id>/, cada um cifrado (ver anexos.js).
+//
 // Arquivos .db de versões anteriores (sem senha) aparecem na lista e são protegidos ao abrir.
 
 import { DatabaseSync } from 'node:sqlite';
@@ -15,8 +17,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { derivarEstado } from './regras/situacao.js';
 import { pastaDadosPadrao } from './caminho-dados.js';
+import { DIR_ANEXOS, dirAnexos, absorverAnexos, recuperarAnexos, imagemComAnexos, limparSemUso } from './anexos.js';
 import {
-  gerarSenha, formatarSenha, cifrarV2, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario,
+  gerarSenha, formatarSenha, cifrarArquivo, abrirComSenha, senhasIguais, ehArquivoProtegido, gerarParChavesFormulario,
   novaSessao, comRecuperacao, temRecuperacao, gerarChaveRecuperacao, abrirComChaveDados,
 } from './cripto.js';
 
@@ -259,7 +262,7 @@ export function listarPerfis() {
 /** Grava a igreja aberta, cifrada, de forma atômica (arquivo temporário + renomear). */
 export function persistir() {
   if (!conexao) return;
-  gravarAtomico(arquivoProtegido(perfilAtivo), cifrarV2(Buffer.from(conexao.serialize()), sessao));
+  gravarAtomico(arquivoProtegido(perfilAtivo), cifrarArquivo(Buffer.from(conexao.serialize()), sessao));
   fs.writeFileSync(arquivoInfo(perfilAtivo), JSON.stringify(resumoDe(conexao), null, 2));
 }
 
@@ -307,8 +310,20 @@ export function aplicarArquivoCifrado(buf) {
   return true;
 }
 
-function assumir(id, c, novaSes) {
+/** Anexos: tira do banco os que vieram na importação, procura os que faltam e apaga os sem uso. */
+function arrumarAnexos(id, c, pastaOrigem = null) {
+  absorverAnexos(c, id);
+  try {
+    recuperarAnexos(c, id, pastaOrigem);
+    limparSemUso(c, dirAnexos(id));
+  } catch {
+    /* os anexos nunca impedem a igreja de abrir */
+  }
+}
+
+function assumir(id, c, novaSes, pastaOrigem = null) {
   fecharConexao();
+  arrumarAnexos(id, c, pastaOrigem);
   conexao = c;
   perfilAtivo = id;
   sessao = novaSes;
@@ -331,7 +346,7 @@ export function abrirPerfil(id, segredo) {
 }
 
 /** Cria uma igreja (vazia ou a partir de uma imagem SQLite) com senha nova. Retorna { id, senha }. */
-export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = null, sessaoExistente = null) {
+export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = null, sessaoExistente = null, pastaOrigem = null) {
   const c = bancoEmMemoria(imagem);
   if (!imagem) {
     c.prepare('UPDATE igreja SET nome = :nome, cidade = :cidade, uf = :uf, presbiterio = :presbiterio, sinodo = :sinodo WHERE id = 1').run({
@@ -348,12 +363,12 @@ export function criarPerfil(nome, dados = {}, imagem = null, senhaExistente = nu
   const id = idLivre(nomeFinal);
   // Arquivo protegido importado: mantém os cofres (senha e chave de recuperação) do arquivo.
   if (sessaoExistente) {
-    assumir(id, c, sessaoExistente);
+    assumir(id, c, sessaoExistente, pastaOrigem);
     return { id, senha, recuperacao: null, nome: nomeFinal };
   }
   const recuperacao = gerarChaveRecuperacao();
   definirMeta(c, 'recuperacao_em', new Date().toISOString());
-  assumir(id, c, comRecuperacao(novaSessao(senha), recuperacao));
+  assumir(id, c, comRecuperacao(novaSessao(senha), recuperacao), pastaOrigem);
   return { id, senha, recuperacao, nome: nomeFinal };
 }
 
@@ -375,7 +390,7 @@ export function protegerLegado(id) {
     if (!f.startsWith(`${id}__`) || !f.endsWith('.db')) continue;
     const origem = path.join(DIR_BACKUPS, f);
     try {
-      fs.writeFileSync(origem.replace(/\.db$/, EXT), cifrarV2(imagemDeArquivoDb(origem), sessao));
+      fs.writeFileSync(origem.replace(/\.db$/, EXT), cifrarArquivo(imagemDeArquivoDb(origem), sessao));
     } catch {
       /* cópia ilegível: removida abaixo do mesmo jeito para não deixar dados em claro */
     }
@@ -386,11 +401,12 @@ export function protegerLegado(id) {
 }
 
 /** Substitui o conteúdo da igreja aberta por outra imagem, mantendo a senha atual. */
-export function substituirConteudo(imagem) {
+export function substituirConteudo(imagem, pastaOrigem = null) {
   if (!conexao) throw erro(409, 'Nenhuma igreja selecionada.', { codigo: 'SEM_PERFIL' });
   const senha = senhaAtual();
   const nova = bancoEmMemoria(imagem);
   definirMeta(nova, 'senha', senha);
+  arrumarAnexos(perfilAtivo, nova, pastaOrigem);
   avisarFechamento();
   conexao.close();
   conexao = nova;
@@ -407,8 +423,8 @@ export function conferirSenha(senha) {
 }
 
 /** Cópia cifrada do estado atual (mesma senha e mesma chave de recuperação). */
-export function imagemCifrada() {
-  return cifrarV2(Buffer.from(db().serialize()), sessao);
+export function imagemCifrada({ comAnexos = false } = {}) {
+  return cifrarArquivo(comAnexos ? imagemComAnexos(db(), perfilAtivo) : Buffer.from(db().serialize()), sessao);
 }
 
 /** Gera (ou troca) a chave de recuperação da igreja aberta. A chave só é mostrada uma vez. */
@@ -428,7 +444,7 @@ export function statusRecuperacao() {
 
 /** Imagem SQLite em claro do estado atual — só para exportação autorizada com senha. */
 export function imagemAberta() {
-  return Buffer.from(db().serialize());
+  return imagemComAnexos(db(), perfilAtivo);
 }
 
 export { ehArquivoProtegido };
@@ -464,7 +480,8 @@ export function perfil() {
 /** Remove a igreja da lista; os arquivos (cifrados) vão para dados/backups. */
 export function removerPerfil(id) {
   if (perfilAtivo === id) desativarPerfil();
-  const destino = path.join(DIR_BACKUPS, `${id}__removido__${carimbo()}`);
+  const quando = carimbo();
+  const destino = path.join(DIR_BACKUPS, `${id}__removido__${quando}`);
   let movido = null;
   for (const [arq, ext] of [[arquivoProtegido(id), EXT], [arquivoLegado(id), '.db']]) {
     if (fs.existsSync(arq)) {
@@ -474,6 +491,8 @@ export function removerPerfil(id) {
   }
   fs.rmSync(arquivoInfo(id), { force: true });
   if (!movido) throw erro(404, 'Igreja não encontrada.');
+  // Os anexos ficam guardados à parte: reimportar o arquivo de dados/backups os encontra de novo.
+  if (fs.existsSync(dirAnexos(id))) fs.renameSync(dirAnexos(id), path.join(DIR_ANEXOS, `${id}__removido__${quando}`));
   return movido;
 }
 

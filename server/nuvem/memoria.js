@@ -3,10 +3,13 @@
 
 import { ErroNuvem } from './http.js';
 import { fatiar } from './armazem.js';
+import { lerConfig } from './config.js';
 
 export function criarArmazemMemoria() {
   const igrejas = new Map();
   const formularios = new Map();
+  const anexos = new Map(); // gid → Map(arquivo → { bytes, sha256, completo, criado_em })
+  const anexosDe = (gid) => anexos.get(gid) ?? anexos.set(gid, new Map()).get(gid);
   let relogio = 0;
   const tempo = () => `2030-01-01T00:00:${String(++relogio).padStart(6, '0')}Z`;
   const conflito = () => new ErroNuvem('Outra pessoa salvou uma versão mais nova na nuvem.', { status: 409, codigo: 'CONFLITO' });
@@ -21,6 +24,8 @@ export function criarArmazemMemoria() {
 
   const api = {
     _igrejas: igrejas,
+    _anexos: anexosDe,
+    baixados: 0,
     _offline(v) {
       offline = v;
     },
@@ -96,6 +101,27 @@ export function criarArmazemMemoria() {
     async apagar(gid) {
       igrejas.delete(gid);
       formularios.delete(gid);
+      anexos.delete(gid);
+    },
+    async listarAnexos(gid) {
+      rede();
+      return [...anexosDe(gid)].map(([arquivo, a]) => ({ arquivo, tamanho: a.bytes.length, sha256: a.sha256, completo: a.completo, criado_em: a.criado_em }));
+    },
+    async enviarAnexo({ gid, arquivo, bytes, sha256 }) {
+      rede();
+      const usado = [...anexosDe(gid).values()].reduce((s, a) => s + a.bytes.length, 0);
+      if (usado + bytes.length > lerConfig().anexosBytes) throw new ErroNuvem('sem permissão', { status: 403, codigo: 'SEM_PERMISSAO' });
+      anexosDe(gid).set(arquivo, { bytes: Buffer.from(bytes), sha256, completo: true, criado_em: new Date().toISOString() });
+    },
+    async baixarAnexo(gid, arquivo, conferirSha) {
+      rede();
+      const a = anexosDe(gid).get(arquivo);
+      if (a) api.baixados++;
+      return a?.completo && conferirSha(a.bytes) === a.sha256 ? Buffer.from(a.bytes) : null;
+    },
+    async apagarAnexo(gid, arquivo) {
+      rede();
+      anexosDe(gid).delete(arquivo);
     },
     async publicarFormulario(gid, f) {
       rede();

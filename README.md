@@ -86,13 +86,13 @@ O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o p
 ## Senha e proteção dos dados
 
 - **Uma senha por igreja**, gerada ao acaso na criação (formato `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`, cerca de 118 bits, sem caracteres ambíguos) e **mostrada uma única vez** — o aplicativo só continua depois que se confirma que ela foi guardada, com opção de copiar ou salvar em arquivo.
-- **Arquivo cifrado:** cada igreja é um arquivo `.sipb` com o banco inteiro cifrado (AES-256-GCM; chave derivada da senha por scrypt). Ao abrir a igreja, o banco é decifrado **somente na memória**; cada alteração é gravada de volta, cifrada. Nenhum dado de membro fica em claro no disco. Qualquer adulteração do arquivo é detectada.
+- **Arquivo cifrado:** cada igreja é um arquivo `.sipb` com o banco inteiro compactado e cifrado (AES-256-GCM; chave derivada da senha por scrypt). Ao abrir a igreja, o banco é decifrado **somente na memória**; cada alteração é gravada de volta, cifrada. Nenhum dado de membro fica em claro no disco. Qualquer adulteração do arquivo é detectada.
 - **Abrir a igreja exige a senha.** A tela inicial mostra apenas nome, cidade, presbitério e quantidade de membros.
-- **Exportar todos os dados exige a senha.** Formatos: *backup protegido* (`.sipb`, só abre com a senha) ou, para levar a outro sistema, *dados abertos* (`.json`/`.db`, sem proteção — o aplicativo avisa).
+- **Exportar todos os dados exige a senha.** Formatos: *backup protegido* (`.sipb`, só abre com a senha) ou, para levar a outro sistema, *dados abertos* (`.json`/`.db`, sem proteção — o aplicativo avisa). Todos levam os arquivos anexados.
 - **Chave de recuperação:** junto com a senha, cada igreja recebe uma segunda chave (`XXXX-…`, 8 grupos), para guardar **separada** da senha (por exemplo, com o presidente do Conselho). Na tela inicial, **Esqueci a senha** aceita essa chave: a igreja abre e a senha é mostrada. Tecnicamente, uma chave aleatória cifra os dados, e ela fica guardada no arquivo em dois "cofres" — um aberto pela senha, outro pela chave de recuperação. Pode ser gerada de novo em **Configurações → Chave de recuperação** (igrejas criadas antes da 1.1 começam sem ela; o Painel avisa).
 - **Revelar a senha:** com a igreja aberta, **Configurações → Senha da igreja → Revelar senha**. Sem senha, sem chave de recuperação e sem ninguém com a igreja aberta, **não há como recuperar os dados** — é o preço de a proteção ser real.
-- **Cópias automáticas:** uma por dia ao abrir a igreja, cifradas, em `dados/backups` (as 20 mais recentes), e uma antes de cada importação de planilha e de cada restauração.
-- **Segunda pasta de backup:** em **Configurações → Segunda pasta de backup**, escolha um pendrive, HD externo ou pasta sincronizada (OneDrive, Google Drive, Dropbox). O Rol copia a igreja para lá ao abri-la (se a última cópia tiver mais de 20 horas) e ao fechá-la ou sair do programa, quando houve alterações; mantém as 10 cópias mais recentes. As cópias são o arquivo cifrado — só abrem com a senha ou a chave de recuperação. O Painel avisa se a pasta não estiver configurada, disponível ou em dia.
+- **Cópias automáticas:** uma por dia ao abrir a igreja, cifradas, em `dados/backups` (as 20 mais recentes), e uma antes de cada importação de planilha e de cada restauração. Os arquivos anexados não são repetidos em cada cópia: um anexo apagado continua em `dados/anexos` por 30 dias, e restaurar uma cópia nesse prazo o encontra.
+- **Segunda pasta de backup:** em **Configurações → Segunda pasta de backup**, escolha um pendrive, HD externo ou pasta sincronizada (OneDrive, Google Drive, Dropbox). O Rol copia a igreja para lá ao abri-la (se a última cópia tiver mais de 20 horas) e ao fechá-la ou sair do programa, quando houve alterações; mantém as 10 cópias mais recentes. As cópias são o arquivo cifrado — só abrem com a senha ou a chave de recuperação. O Painel avisa se a pasta não estiver configurada, disponível ou em dia. Os arquivos anexados vão uma vez só, cifrados, para a pasta `… - anexos` ao lado das cópias: **mantenha as duas juntas**.
 - **Igrejas de versões anteriores** (arquivos `.db` sem senha) aparecem na tela inicial como "Sem senha"; ao abrir, recebem uma senha, e o banco e as cópias antigas dela são cifrados (as versões em claro são apagadas).
 - **Importar:** um `.sipb` pede a senha (ou a chave de recuperação) daquele arquivo, que continuam valendo; um `.json`/`.db` vira uma igreja nova com senha e chave novas.
 
@@ -169,6 +169,7 @@ Para usar outra pasta, defina a variável `ROL_DADOS` (o nome antigo, `SECRETARI
 dados/
 ├── perfis/<igreja>.sipb     ← banco da igreja, cifrado com a senha dela
 ├── perfis/<igreja>.json     ← só nome, cidade, presbitério e contagens (para a tela inicial)
+├── anexos/<igreja>/         ← arquivos anexados aos documentos, cada um cifrado
 ├── backups/                 ← cópias cifradas: diária, manuais, antes de restaurar e de igrejas removidas
 └── perfil-ativo.txt
 ```
@@ -197,6 +198,7 @@ docs/notas/<tag>.md        texto opcional que abre a página da Release daquela 
 server/
 ├── app.js                 núcleo de dados: as rotas são atendidas em memória, sem rede
 ├── cripto.js              senha, chave de recuperação e cifra dos arquivos (.sipb v2, com cofres)
+├── anexos.js              arquivos anexados, cifrados fora da base: guardar, recuperar, exportar, limpar
 ├── protecao.js            segunda pasta de backup (pendrive, HD externo, pasta sincronizada)
 ├── registro.js            registro de erros local (rol.log), sem dados de membros
 ├── importacao.js          importação de planilhas (.xlsx/.csv): colunas, conversões, duplicados, família
@@ -239,12 +241,12 @@ src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fo
 tests/regras.test.js       19 cenários (rol, governo, assembleia, pastoral, senha e cifra)
 tests/cadastros.test.js    5 cenários (família por vínculo, cadastro em aberto, formulário cifrado, fila)
 tests/sistema.test.js      2 cenários (migração da pasta de dados)
-tests/recursos.test.js     9 cenários (recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
+tests/recursos.test.js     10 cenários (formato compactado, recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
 tests/v12.test.js          3 cenários (famílias e plano de visitação, lista para comunicação, relatório ao Presbitério)
 tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
-tests/v13-nuvem.test.js    11 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada)
+tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada, anexos)
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
-tests/v15-documentos.test.js 8 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos, papel timbrado, JSON, requerimento)
+tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 
 ## Busca de membros
@@ -286,7 +288,8 @@ Documentos do Conselho e do pastor, criados e recebidos (*Conselho e secretaria 
 - **Expedir** dá o número do ano (ex.: **Ofício nº 003/2026**) e torna o texto definitivo. Campos em branco (`____`) impedem a expedição. Documento expedido se cancela com motivo; o número não é reutilizado.
 - **Papel timbrado**: logotipo, dados da igreja no cabeçalho ou só o logotipo, fonte e linha extra. Repete-se em todas as folhas do PDF.
 - **Recebidos**: remetente, número de origem, prazo, observações e arquivos. O pendente é oferecido no expediente da ata do Conselho e recebe baixa quando a ata é lavrada ou a resposta é expedida.
-- **Arquivos** (PDF, JPG, PNG) ficam cifrados dentro da igreja e vão nos backups: até 3 MB cada e 30 MB no total. Com a nuvem ligada, o arquivo inteiro da igreja precisa ficar abaixo de 6 MB. *Abrir* cria uma cópia temporária fora da base cifrada, apagada ao fechar a igreja ou o Rol.
+- **Arquivos** (PDF, JPG, PNG): até 10 MB cada e 200 MB por igreja. Fotos grandes são reduzidas ao anexar; PDFs ficam intactos, para não invalidar assinaturas digitais. Cada arquivo é cifrado com uma chave própria, guardada na base da igreja, e fica **fora** do arquivo `.sipb`, em `dados/anexos`. *Abrir* cria uma cópia temporária sem cifra, apagada ao fechar a igreja ou o Rol.
+- **Arquivos na nuvem**: cada um é enviado uma única vez, já cifrado, e outro computador só o baixa ao abri-lo. O teto é de 40 MB por igreja; o que passar disso fica só no computador em que foi anexado. Quem ligou a igreja à nuvem pode desligar o envio dos anexos em *Configurações → Nuvem*.
 
 ## Cartas e certidões
 

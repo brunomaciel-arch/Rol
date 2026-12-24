@@ -5,6 +5,8 @@
 //   contínua) e envia a versão nova — já cifrada com a senha da igreja.
 // • Cada envio diz de qual versão da nuvem partiu. Se outra pessoa enviou antes, nada é
 //   sobrescrito: o Rol avisa e pergunta qual versão manter (a outra fica guardada em backup).
+// • Os arquivos anexados viajam à parte: cada um é enviado uma vez e só é baixado em outro
+//   computador quando alguém o abre. Cada igreja pode desligar o envio dos anexos.
 // • Enquanto a igreja está aberta: confere a nuvem a cada minuto, mostra quem mais está com a
 //   igreja aberta (e em que área) e busca os cadastros recebidos pelo formulário online.
 
@@ -16,6 +18,7 @@ import {
   perfil, db, persistir, arquivoCifradoDe, aplicarArquivoCifrado, gravarArquivoCifrado, desativarPerfil, idLivre, carimbo, erro,
   aoFecharIgreja, DIR_BACKUPS,
 } from '../db.js';
+import { temAnexo, lerAnexo, guardarAnexo } from '../anexos.js';
 import { importarEnvelope } from '../rotas/cadastros.js';
 import { lerConfig } from './config.js';
 import { registrarErro } from '../registro.js';
@@ -32,6 +35,7 @@ export const TEMPOS_PADRAO = {
 const IGNORAR = [/^\/sistema\/perfis/, /^\/nuvem\//, /^\/areas\/[^/]+\/(abrir|fechar)$/];
 const AREA = /^[a-z][a-z0-9-]{0,29}$/;
 const MANTER_COPIAS = 5;
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 export const hash = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const agoraISO = () => new Date().toISOString();
@@ -93,6 +97,9 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
     promessa: null,
     aplicando: false,
     recebidos: 0,
+    anexando: false,
+    anexosErro: null,
+    anexosEspera: 0,
   };
 
   const usuario = () => conta.atual();
@@ -161,7 +168,13 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
     emitir();
   }
 
-  async function enviar(localId) {
+  async function enviar(localId, anexos = capturarAnexos(localId)) {
+    await enviarBase(localId);
+    const v = vinculos[localId];
+    if (v && !v.pendente && !st.conflito) await enviarAnexos(localId, anexos);
+  }
+
+  async function enviarBase(localId) {
     const v = localId && vinculos[localId];
     const u = usuario();
     if (!v || !minha(v) || v.removida || !u?.verificado) return;
@@ -218,6 +231,100 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
     }
   }
 
+  // ------------------------------------------------ anexos
+  /** O que a igreja aberta usa agora: lista de anexos e se eles devem ir para a nuvem. */
+  function capturarAnexos(localId) {
+    if (!localId || perfil() !== localId) return null;
+    return { enviar: anexosLigados(), itens: db().prepare('SELECT arquivo FROM anexos ORDER BY id').all().map((a) => a.arquivo) };
+  }
+  const anexosLigados = () => db().prepare("SELECT valor FROM meta WHERE chave = 'anexos_nuvem'").get()?.valor !== 'nao';
+  const chaveAnexos = (a) => hash(JSON.stringify([a.enviar, [...a.itens].sort(), lerConfig().anexosBytes]));
+
+  /**
+   * Deixa a nuvem com os anexos que a igreja usa: envia os que faltam e apaga os que saíram de uso
+   * há mais de um dia. Só roda com a versão da igreja em dia, para não apagar o que outro
+   * computador acabou de anexar. A lista da nuvem só é lida quando algo mudou, ou uma vez por dia.
+   */
+  async function enviarAnexos(localId, a) {
+    const v = vinculos[localId];
+    const u = usuario();
+    if (!a || !v || !minha(v) || v.removida || !u?.verificado || st.anexando || Date.now() < st.anexosEspera) return;
+    const chave = chaveAnexos(a);
+    const feito = v.anexos;
+    if (feito?.chave === chave && !feito.refazer && Date.now() - feito.em < DIA_MS) return;
+    st.anexando = true;
+    emitir();
+    try {
+      const remotos = await armazem.listarAnexos(v.gid);
+      const usados = new Set(a.enviar ? a.itens : []);
+      const naNuvem = new Map();
+      for (const r of remotos) {
+        if (usados.has(r.arquivo) || (a.enviar && Date.now() - Date.parse(r.criado_em) < DIA_MS)) naNuvem.set(r.arquivo, r);
+        else await armazem.apagarAnexo(v.gid, r.arquivo);
+      }
+      let ocupado = [...naNuvem.values()].reduce((s, r) => s + r.tamanho, 0);
+      let semEspaco = 0;
+      for (const arquivo of usados) {
+        const r = naNuvem.get(arquivo);
+        if (r?.completo) continue;
+        const bytes = lerAnexo(localId, arquivo);
+        if (!bytes) continue; // está em outro computador: ele envia
+        if (!r && ocupado + bytes.length > lerConfig().anexosBytes) {
+          semEspaco++;
+          continue;
+        }
+        await armazem.enviarAnexo({ gid: v.gid, arquivo, bytes, sha256: hash(bytes), uid: u.uid });
+        if (!r) ocupado += bytes.length;
+        naNuvem.set(arquivo, { arquivo, tamanho: bytes.length, completo: true });
+        emitir();
+      }
+      v.anexos = { chave, em: Date.now(), ocupado, semEspaco, enviados: [...usados].filter((x) => naNuvem.get(x)?.completo).length };
+      st.anexosErro = null;
+      st.anexosEspera = 0;
+      salvar();
+    } catch (e) {
+      v.anexos = { ...v.anexos, refazer: true };
+      salvar();
+      if (e?.offline) st.offline = true;
+      else if (e?.codigo !== 'CONFLITO') {
+        st.anexosEspera = Date.now() + 30 * 60_000;
+        st.anexosErro = e?.codigo === 'SEM_PERMISSAO'
+          ? 'A nuvem recusou os arquivos anexados. Eles continuam neste computador. Quem administra o Firebase precisa publicar as regras desta versão do Rol.'
+          : e?.message || 'Falha ao enviar os arquivos anexados.';
+        registrarErro('Nuvem: anexos', { message: String(e?.message || e).slice(0, 300), stack: '' });
+      }
+    } finally {
+      st.anexando = false;
+      emitir();
+    }
+  }
+
+  /** Traz da nuvem um anexo que ainda não está neste computador. Retorna os bytes cifrados. */
+  async function baixarAnexo(arquivo) {
+    const a = vinculoAtual();
+    if (!a) throw erro(404, 'Este arquivo não está neste computador. Abra-o no computador em que foi anexado ou recupere-o de um backup.');
+    if (!usuario()?.verificado) throw erro(401, 'Entre na conta da nuvem para baixar este arquivo.');
+    let bytes;
+    try {
+      bytes = await armazem.baixarAnexo(a.v.gid, arquivo, hash);
+    } catch (e) {
+      if (e?.offline) throw erro(503, 'Este arquivo ainda não foi baixado neste computador. Conecte-se à internet e tente de novo.');
+      throw erro(e?.status >= 400 ? e.status : 502, e?.message || 'Não foi possível baixar o arquivo.');
+    }
+    if (!bytes) throw erro(404, 'Este arquivo ainda não está na nuvem: abra-o no computador em que foi anexado.');
+    guardarAnexo(a.id, arquivo, bytes);
+    return bytes;
+  }
+
+  async function baixarAnexosFaltantes() {
+    const a = vinculoAtual();
+    if (!a || !anexosLigados()) return;
+    for (const arquivo of capturarAnexos(a.id).itens) {
+      if (perfil() !== a.id) return;
+      if (!temAnexo(a.id, arquivo)) await baixarAnexo(arquivo);
+    }
+  }
+
   // ------------------------------------------------ conferir a nuvem
   async function verificar({ automatico = false } = {}) {
     const a = vinculoAtual();
@@ -240,6 +347,7 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
         v.partes = remoto.partes;
       }
       salvar();
+      if (v.versao === remoto.versao && !v.pendente && !st.conflito) enviarAnexos(id, capturarAnexos(id));
       try {
         const agora = Date.now();
         st.presenca = (await armazem.listarPresenca(v.gid))
@@ -357,7 +465,7 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
 
   async function aoAbrir(localId) {
     pararSessao();
-    Object.assign(st, { conflito: null, remotoNovo: null, presenca: [], erro: null, recebidos: 0, area: null, primeiraAlteracao: null });
+    Object.assign(st, { conflito: null, remotoNovo: null, presenca: [], erro: null, recebidos: 0, area: null, primeiraAlteracao: null, anexosErro: null, anexosEspera: 0 });
     const a = vinculoAtual();
     if (!a || a.id !== localId || !usuario()?.verificado) {
       emitir();
@@ -451,6 +559,7 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
             presenca: st.presenca,
             formulario: minha(v) ? { aberto: !!v.formulario, link: cfg.formularioUrl ? `${cfg.formularioUrl}#${v.gid}` : null } : null,
             recebidos: st.recebidos,
+            anexos: minha(v) ? { ligados: anexosLigados(), enviando: st.anexando, erro: st.anexosErro, ocupado: v.anexos?.ocupado ?? 0, limite: cfg.anexosBytes, semEspaco: v.anexos?.semEspaco ?? 0 } : null,
           }
         : null,
     };
@@ -640,6 +749,23 @@ export function criarSincronia({ conta, armazem, dir, aoMudar = () => {}, tempos
 
     publicarFormulario,
     buscarCadastros,
+    baixarAnexo,
+    baixarAnexosFaltantes,
+
+    /**
+     * Liga ou desliga o envio dos anexos desta igreja (vale para todos os computadores).
+     * Ao desligar, este computador baixa antes o que lhe falta; depois os anexos saem da nuvem.
+     */
+    async definirAnexos(ligados) {
+      exigirConta();
+      const { id, v } = exigirVinculo();
+      if (v.papel !== 'dono') throw erro(403, 'Só quem ligou a igreja à nuvem pode mudar esta opção.');
+      if (!ligados) await baixarAnexosFaltantes();
+      db().prepare("INSERT INTO meta (chave, valor) VALUES ('anexos_nuvem', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(ligados ? 'sim' : 'nao');
+      persistir();
+      alterado(id, '/anexos');
+      return estado();
+    },
 
     /** Ao sair do aplicativo: termina o envio pendente (até alguns segundos) e sai da presença. */
     async encerrar(limiteMs = 10_000) {

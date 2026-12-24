@@ -9,6 +9,8 @@ import {
   gerarRecuperacao, statusRecuperacao, senhaDaImagem,
   DIR_BACKUPS, DIR_DADOS, EXT, erro, limpar, migrar, VERSAO_ESQUEMA,
 } from '../db.js';
+import { SQL_BYTES, conteudosAnexos, resumoAnexos } from '../anexos.js';
+import { nuvem } from '../nuvem/instancia.js';
 import { abrirComSenha, ehArquivoProtegido, arquivoTemRecuperacao } from '../cripto.js';
 import { configuracaoExterna, definirPastaExterna, copiarParaExterna, backupExternoAoAbrir, backupExternoAoFechar } from '../protecao.js';
 import { registrarErro } from '../registro.js';
@@ -17,6 +19,15 @@ import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '..
 export const sistema = Router();
 const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
   'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais', 'correspondencias', 'anexos'];
+/** Pasta de onde veio o arquivo escolhido (para achar os anexos de um backup externo ao lado dele). */
+function pastaDeOrigem(req) {
+  try {
+    const p = decodeURIComponent(req.get('x-origem') || '');
+    return p && path.isAbsolute(p) ? path.dirname(p) : null;
+  } catch {
+    return null;
+  }
+}
 // JSON não guarda bytes: os arquivos anexados vão em base64.
 const paraJson = (linha) => Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, v instanceof Uint8Array ? { base64: Buffer.from(v).toString('base64') } : v]));
 const doJson = (v) => (v && typeof v === 'object' && typeof v.base64 === 'string' ? Buffer.from(v.base64, 'base64') : v);
@@ -143,11 +154,11 @@ sistema.post('/perfis/importar', raw({ type: () => true, limit: '500mb' }), (req
     const { dados, sessao, via } = abrirComSenha(buf, segredo);
     // Mantém a senha e a chave de recuperação do arquivo (os mesmos cofres).
     const senha = via === 'senha' ? segredo : senhaDaImagem(dados);
-    const r = criarPerfil(null, {}, dados, senha, sessao);
+    const r = criarPerfil(null, {}, dados, senha, sessao, pastaDeOrigem(req));
     backupDoDia();
     return res.status(201).json({ ativo: r.id, nome: r.nome, via, ...(via === 'recuperacao' ? { senha: r.senha } : {}), ...(r.recuperacao ? { recuperacao: r.recuperacao } : {}) });
   }
-  const r = criarPerfil(null, {}, imagemDeUpload(buf));
+  const r = criarPerfil(null, {}, imagemDeUpload(buf), null, null, pastaDeOrigem(req));
   backupDoDia();
   res.status(201).json({ ativo: r.id, nome: r.nome, senha: r.senha, recuperacao: r.recuperacao });
 });
@@ -213,6 +224,7 @@ sistema.get('/status', (_req, res) => {
     arquivo: arq,
     pastaDados: DIR_DADOS,
     tamanho: tamanho(arq),
+    anexos: resumoAnexos(db(), perfil()),
     integridade: Object.values(integridade)[0],
     cifra: 'AES-256-GCM · chave de dados protegida pela senha e pela chave de recuperação (scrypt)',
     recuperacao: statusRecuperacao(),
@@ -251,16 +263,22 @@ sistema.post('/backup/local', (_req, res) => {
  *  protegido → .sipb cifrado (só abre com a mesma senha) — recomendado
  *  json / db → arquivo aberto, sem proteção, para levar a outro sistema
  */
-sistema.post('/exportar', (req, res) => {
+sistema.post('/exportar', async (req, res) => {
   conferirSenha(req.body.senha);
   const formato = req.body.formato;
+  // A exportação leva os anexos: traz da nuvem os que ainda não estão neste computador.
+  if (!req.body.semAnexosAusentes) {
+    await nuvem().sincronia.baixarAnexosFaltantes().catch(() => null);
+    const { ausentes } = resumoAnexos(db(), perfil());
+    if (ausentes) throw erro(409, `${ausentes === 1 ? '1 arquivo anexado não está' : `${ausentes} arquivos anexados não estão`} neste computador e não foi possível baixar da nuvem agora.`, { codigo: 'ANEXOS_AUSENTES' });
+  }
   marcarBackup();
   persistir();
   const base = `${perfil()}_${carimbo()}`;
   let corpo;
   let nome;
   if (formato === 'protegido') {
-    corpo = imagemCifrada();
+    corpo = imagemCifrada({ comAnexos: true });
     nome = `${base}${EXT}`;
   } else if (formato === 'db') {
     corpo = imagemAberta();
@@ -268,6 +286,7 @@ sistema.post('/exportar', (req, res) => {
   } else if (formato === 'json') {
     const dados = { formato: 'secretaria-ipb', versao: VERSAO_ESQUEMA, exportado_em: new Date().toISOString(), perfil: perfil(), tabelas: {} };
     for (const t of TABELAS) dados.tabelas[t] = db().prepare(`SELECT * FROM ${t}`).all().map(paraJson);
+    dados.tabelas.anexos_bytes = [...conteudosAnexos(db(), perfil())].map(paraJson);
     corpo = Buffer.from(JSON.stringify(dados, null, 1));
     nome = `${base}_SEM-PROTECAO.json`;
   } else {
@@ -300,7 +319,8 @@ function jsonParaImagem(json) {
     t.exec('PRAGMA foreign_keys = OFF');
     t.exec('BEGIN');
     t.exec('DELETE FROM igreja');
-    for (const tabela of TABELAS) {
+    if (json.tabelas.anexos_bytes?.length) t.exec(SQL_BYTES);
+    for (const tabela of [...TABELAS, 'anexos_bytes']) {
       const cols = new Set(t.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name));
       for (const linha of json.tabelas[tabela] || []) {
         const chaves = Object.keys(linha).filter((k) => cols.has(k));
@@ -330,7 +350,7 @@ sistema.post('/restaurar', raw({ type: () => true, limit: '500mb' }), (req, res)
   if (!Buffer.isBuffer(buf) || buf.length < 100) throw erro(400, 'Envie um arquivo .sipb, .db ou .json.');
   const imagem = ehArquivoProtegido(buf) ? abrirComSenha(buf, req.get('x-senha')).dados : imagemDeUpload(buf);
   const seguranca = path.basename(backupLocal('antes-restauracao'));
-  substituirConteudo(imagem);
+  substituirConteudo(imagem, pastaDeOrigem(req));
   res.json({ ok: true, seguranca });
 });
 

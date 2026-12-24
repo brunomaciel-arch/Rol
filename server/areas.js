@@ -12,7 +12,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { db, erro, senhaAtual, aoFecharIgreja } from './db.js';
 import {
-  abrirComCofre, cifrarV2, comRecuperacao, comSenhaLivre, gerarChaveRecuperacao, novaSessaoLivre, normalizarSenhaLivre, senhasIguais,
+  abrirComCofre, cifrarArquivo, comRecuperacao, comSenhaLivre, gerarChaveRecuperacao, novaSessaoLivre, normalizarSenhaLivre, senhasIguais,
 } from './cripto.js';
 import { ESQUEMA_TESOURARIA, migrarTesouraria } from './tesouraria/esquema.js';
 import { ESQUEMA_GABINETE, migrarGabinete } from './gabinete/esquema.js';
@@ -86,7 +86,7 @@ function registrarFalha(area) {
 
 function gravar(area) {
   const a = abertas.get(area);
-  const cifrado = cifrarV2(Buffer.from(a.banco.serialize()), a.sessao);
+  const cifrado = cifrarArquivo(Buffer.from(a.banco.serialize()), a.sessao);
   db().prepare("UPDATE areas_protegidas SET dados = ?, atualizado_em = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE area = ?").run(cifrado, area);
 }
 
@@ -118,7 +118,7 @@ export function criarArea(area, senha) {
   const sessao = comRecuperacao(novaSessaoLivre(s), recuperacao);
   const banco = bancoDaArea(area);
   db().prepare("INSERT INTO areas_protegidas (area, dados, recuperacao_em) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))")
-    .run(area, cifrarV2(Buffer.from(banco.serialize()), sessao));
+    .run(area, cifrarArquivo(Buffer.from(banco.serialize()), sessao));
   abertas.set(area, { banco, sessao, ultimoUso: Date.now() });
   return { recuperacao };
 }

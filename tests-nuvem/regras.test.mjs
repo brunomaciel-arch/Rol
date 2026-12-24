@@ -176,11 +176,72 @@ test('formulário online: público lê só nome e chave; caixa de entrada só ac
   await negado(depositar(crypto.randomBytes(16).toString('hex')));
 });
 
+test('anexos: só quem tem acesso; soma conferida pelas regras; teto por igreja', async () => {
+  const nome = () => crypto.randomBytes(16).toString('hex');
+  const uso = async () => (await ana.bd.ler(`igrejas/${gid}/uso/anexos`))?.dados.bytes ?? 0;
+  const enviar = (p, arquivo, bytes) => p.arm.enviarAnexo({ gid, arquivo, bytes, sha256: sha(bytes), uid: p.u.uid });
+  const a = nome();
+  const grande = crypto.randomBytes(1_700_000); // 3 pedaços
+  await enviar(ana, a, grande);
+  assert.ok((await ana.arm.baixarAnexo(gid, a, sha)).equals(grande));
+  assert.equal(await uso(), grande.length);
+  await enviar(ana, a, grande); // repetir não muda nada
+  assert.equal(await uso(), grande.length);
+
+  // Quem não tem acesso não lê, não lista e não envia.
+  await negado(dani.arm.baixarAnexo(gid, a, sha));
+  await negado(dani.arm.listarAnexos(gid));
+  await negado(dani.bd.ler(`igrejas/${gid}/anexos/${a}/partes/0`));
+  await negado(enviar(dani, nome(), crypto.randomBytes(100)));
+  await negado(anonimo.ler(`igrejas/${gid}/anexos/${a}`));
+
+  // Pedaço de anexo completo não muda; pedaço sem registro não entra; total não se altera sozinho.
+  await negado(ana.bd.gravar([{ atualizar: `igrejas/${gid}/anexos/${a}/partes/0`, campos: { dados: Buffer.alloc(10) } }]));
+  await negado(ana.bd.gravar([{ atualizar: `igrejas/${gid}/anexos/${nome()}/partes/0`, campos: { dados: Buffer.alloc(10) } }]));
+  await negado(ana.bd.gravar([{ atualizar: `igrejas/${gid}/uso/anexos`, campos: { bytes: 0, ultimo: a } }]));
+  await negado(ana.bd.gravar([{ apagar: `igrejas/${gid}/uso/anexos` }]));
+  await negado(ana.bd.gravar([{ apagar: `igrejas/${gid}/anexos/${a}` }]));
+
+  // Registro sem somar ao total, com soma errada ou grande demais: recusado.
+  const registro = (arquivo, tamanho, bytes) => ana.bd.gravar([
+    { atualizar: `igrejas/${gid}/anexos/${arquivo}`, campos: { tamanho, partes: Math.ceil(tamanho / 750_000), sha256: 'a'.repeat(64), completo: false, por: ana.u.uid }, precondicao: { existe: false }, horaServidor: ['criado_em'] },
+    ...(bytes === null ? [] : [{ atualizar: `igrejas/${gid}/uso/anexos`, campos: { bytes, ultimo: arquivo } }]),
+  ]);
+  const antes = await uso();
+  await negado(registro(nome(), 1000, null));
+  await negado(registro(nome(), 1000, antes + 10));
+  await negado(registro(nome(), 11_000_000, antes + 11_000_000));
+
+  // Teto: reserva até perto dos 40 MB e o seguinte é recusado.
+  let total = antes;
+  const reservas = [];
+  for (let i = 0; i < 3; i++) {
+    const x = nome();
+    total += 10_000_000;
+    await registro(x, 10_000_000, total);
+    reservas.push(x);
+  }
+  await negado(registro(nome(), 10_000_000, total + 10_000_000));
+  for (const x of reservas) await ana.arm.apagarAnexo(gid, x);
+  assert.equal(await uso(), antes);
+
+  // Envio interrompido (registro sem pedaços) recomeça; apagar devolve o espaço.
+  const b = nome();
+  const pequeno = crypto.randomBytes(5000);
+  await registro(b, 5000, antes + 5000);
+  assert.equal(await ana.arm.baixarAnexo(gid, b, sha), null, 'incompleto não é entregue');
+  await enviar(ana, b, pequeno);
+  assert.ok((await ana.arm.baixarAnexo(gid, b, sha)).equals(pequeno));
+  await ana.arm.apagarAnexo(gid, b);
+  assert.equal(await uso(), antes);
+  assert.deepEqual((await ana.arm.listarAnexos(gid)).map((x) => x.arquivo), [a]);
+});
+
 test('apagar da nuvem: só quem criou', async () => {
   await ana.arm.convidar(gid, dani.u.email);
   await dani.arm.aceitarConvite(gid, dani.u.uid, dani.u.email);
   await negado(dani.arm.apagar(gid));
-  await ana.arm.apagar(gid);
+  await ana.arm.apagar(gid); // com os anexos
   assert.equal(await ana.arm.ler(gid), null);
   assert.equal(await armAnon.lerFormulario(gid), null);
 });

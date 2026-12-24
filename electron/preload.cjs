@@ -1,13 +1,21 @@
 // Ponte segura entre a interface e o processo principal.
 // A janela não tem acesso ao Node nem ao disco: só a estas funções.
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('secretaria', {
   /** Pedido aos dados: { metodo, url, corpo?, binario?, cabecalhos? } → { status, corpo } */
   api: (pedido) => ipcRenderer.invoke('api', pedido),
   /** Exporta todos os dados da igreja aberta (exige a senha) para um arquivo escolhido. */
-  exportar: (formato, senha) => ipcRenderer.invoke('exportar', { formato, senha }),
+  exportar: (formato, senha, semAnexosAusentes) => ipcRenderer.invoke('exportar', { formato, senha, semAnexosAusentes: !!semAnexosAusentes }),
+  /** Caminho no disco de um arquivo que o usuário escolheu. */
+  caminhoDe: (f) => {
+    try {
+      return webUtils.getPathForFile(f);
+    } catch {
+      return '';
+    }
+  },
   /** Salva um texto num arquivo escolhido pelo usuário (ex.: a senha da igreja). */
   salvarTexto: (nome, conteudo) => ipcRenderer.invoke('salvar-texto', { nome, conteudo }),
   abrirPastaDados: () => ipcRenderer.invoke('abrir-pasta-dados'),

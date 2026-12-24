@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Cloud, Copy, Link2, RefreshCw, Trash2, UserPlus, X, Inbox, Unplug } from 'lucide-react';
+import { Cloud, Copy, Paperclip, Link2, RefreshCw, Trash2, UserPlus, X, Inbox, Unplug } from 'lucide-react';
 import { api, ApiErro } from '../lib/api';
 import { useNuvem, type EstadoNuvem } from '../lib/nuvem';
 import { useToast } from '../lib/contexto';
 import { tempoDesde } from '../lib/formato';
+import { tamanhoBR } from '../lib/oficio';
 import { Botao, Caixa, Campo, Cartao, Dialogo, Entrada, Selo } from './ui';
 import { DialogoConta } from './ContaNuvem';
 
@@ -58,7 +59,7 @@ export function NuvemIgreja() {
     <div id="nuvem" className="scroll-mt-6">
       <Cartao
         titulo={titulo}
-        subtitulo="Use a mesma igreja em vários computadores. Vai para a nuvem só o arquivo já cifrado com a senha da igreja."
+        subtitulo="Use a mesma igreja em vários computadores. Tudo vai para a nuvem já cifrado: só abre com a senha da igreja."
         acao={vinculada ? <Selo tom={ig!.conflito || ig!.erro ? 'alerta' : ig!.pendente ? 'info' : 'ok'}>{ig!.conflito ? 'escolha a versão' : ig!.erro ? 'atenção' : ig!.pendente ? 'a enviar' : 'sincronizada'}</Selo> : undefined}
       >
         {!conta || !conta.verificado ? (
@@ -127,6 +128,29 @@ export function NuvemIgreja() {
               </div>
             </div>
 
+            {/* Arquivos anexados */}
+            {ig!.anexos && (
+              <div className="rounded-lg border border-carvao-700 bg-carvao-900/60 p-4">
+                <div className="flex items-center gap-2">
+                  <Paperclip className="size-4 text-ouro-500" aria-hidden />
+                  <p className="text-sm font-medium text-chumbo-200">Arquivos anexados</p>
+                  <Selo tom={ig!.anexos.ligados ? 'ok' : 'neutro'} className="ml-auto">{ig!.anexos.enviando ? 'enviando' : ig!.anexos.ligados ? 'na nuvem' : 'só neste computador'}</Selo>
+                </div>
+                <p className="mt-1 text-xs text-chumbo-400">
+                  {ig!.anexos.ligados
+                    ? `Cada arquivo é enviado uma vez, já cifrado, e só é baixado em outro computador quando alguém o abre. Em uso: ${tamanhoBR(ig!.anexos.ocupado)} de ${tamanhoBR(ig!.anexos.limite)}.`
+                    : 'Os arquivos ficam só no computador em que foram anexados. Os outros veem o registro do documento, mas não abrem o arquivo.'}
+                </p>
+                {ig!.anexos.ligados && ig!.anexos.semEspaco > 0 && <p className="mt-2 text-xs text-amber-300">{ig!.anexos.semEspaco === 1 ? '1 arquivo não coube na nuvem e ficou' : `${ig!.anexos.semEspaco} arquivos não couberam na nuvem e ficaram`} só no computador em que foi anexado.</p>}
+                {ig!.anexos.erro && <p className="mt-2 text-xs text-amber-300">{ig!.anexos.erro}</p>}
+                {ig!.papel === 'dono' && (
+                  <Botao tamanho="sm" className="mt-3" carregando={ocupado === 'anexos'} onClick={() => fazer('anexos', async () => {
+                    setEstado(await api.post<EstadoNuvem>('/nuvem/anexos', { ligados: !ig!.anexos!.ligados }));
+                  })}>{ig!.anexos.ligados ? 'Não enviar anexos à nuvem' : 'Enviar anexos à nuvem'}</Botao>
+                )}
+              </div>
+            )}
+
             {/* Quem tem acesso */}
             <div>
               <p className="mb-2 text-sm font-medium text-chumbo-200">Quem tem acesso na nuvem</p>
@@ -192,7 +216,7 @@ export function NuvemIgreja() {
         <p className="text-sm text-chumbo-300">
           {desligar === 'apagar'
             ? ig?.papel === 'dono'
-              ? 'A igreja, o link de cadastro e a caixa de entrada são apagados da nuvem, e os outros computadores deixam de sincronizar. Os dados continuam neste computador (e nos seus backups).'
+              ? 'A igreja, os arquivos anexados, o link de cadastro e a caixa de entrada são apagados da nuvem, e os outros computadores deixam de sincronizar. Os dados continuam neste computador (e nos seus backups).'
               : 'Esta conta deixa de ter acesso a esta igreja na nuvem. Os dados continuam neste computador.'
             : 'Este computador deixa de enviar e receber versões. A igreja continua na nuvem para os outros computadores.'}
         </p>

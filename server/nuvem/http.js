@@ -27,8 +27,10 @@ export async function pedir(url, { metodo = 'GET', corpo, form, token, tempo = 2
   }
   if (token) cabecalhos.authorization = `Bearer ${token}`;
   let r;
+  // Envios grandes ganham tempo proporcional (conta com pelo menos ~50 KB/s de internet).
+  const limite = tempo + Math.round((body?.length ?? 0) / 50);
   try {
-    r = await fetch(url, { method: metodo, headers: cabecalhos, body, signal: AbortSignal.timeout(tempo) });
+    r = await fetch(url, { method: metodo, headers: cabecalhos, body, signal: AbortSignal.timeout(limite) });
   } catch (e) {
     throw new ErroNuvem(SEM_REDE, { codigo: 'OFFLINE', offline: true, causa: e });
   }

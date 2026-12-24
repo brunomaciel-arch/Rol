@@ -25,6 +25,7 @@ const conta = {
   estado: () => ({ configurada: true, google: false, conta: sessao.atual, sessaoGuardada: false }),
   token: async () => 'token',
 };
+const { lerConfig } = await import('../server/nuvem/config.js');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = async (metodo, url, corpo) => {
   const r = await app.atender({ metodo, url, corpo });
@@ -199,6 +200,87 @@ test('com o link aberto, o formulário avulso também envia direto para a caixa 
   await ok('POST', '/nuvem/formulario', { aberto: false });
   const fechado = Buffer.from((await app.atender({ metodo: 'POST', url: '/cadastros/formulario', corpo: {} })).binario).toString('utf8');
   assert.ok(fechado.includes("connect-src 'none'"), 'link fechado: o arquivo não fala com a rede');
+});
+
+test('anexos: enviados uma vez, cifrados; outro computador baixa só ao abrir', async () => {
+  const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from('OFICIO-RESERVADO '.repeat(300))]);
+  const doc = (await ok('POST', '/correspondencias', { sentido: 'recebido', data: '2026-02-01', assunto: 'Convocação', correspondente: 'Presbitério Exemplo', dados: {} })).id;
+  const anexar = async (conteudo) => {
+    const r = await app.atender({ metodo: 'POST', url: `/correspondencias/${doc}/anexos`, binario: conteudo, cabecalhos: { 'x-nome': 'Oficio.pdf' } });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    return r.corpo.id;
+  };
+  const id = await anexar(PDF);
+  await ok('POST', '/nuvem/sincronizar');
+  const na = armazem._anexos(gidAtual());
+  assert.equal(na.size, 1);
+  const [[nome, a]] = [...na];
+  assert.ok(!a.bytes.includes('OFICIO-RESERVADO'), 'cifrado na nuvem');
+  assert.ok(nuvemDe().bytes.length < 300_000 && !nuvemDe().bytes.includes(nome), 'fora do arquivo da igreja');
+
+  // Outra alteração: o anexo não é reenviado.
+  a.marca = true;
+  await ok('POST', '/membros', { pessoa: { nome: 'Outra Pessoa', genero: 'F' }, admissao: { tipo: 'profissao_fe', data: '2015-01-01' } });
+  await ok('POST', '/nuvem/sincronizar');
+  assert.equal(na.get(nome).marca, true);
+
+  // "Outro computador": sem o arquivo local, baixa ao abrir — e só na primeira vez.
+  const dir = path.join(process.env.ROL_DADOS, 'anexos', localId);
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal((await ok('GET', `/correspondencias/${doc}`)).anexos[0].local, false);
+  const abrir = () => app.atender({ metodo: 'GET', url: `/correspondencias/anexos/${id}/arquivo` });
+  armazem._offline(true);
+  const semRede = await abrir();
+  assert.equal(semRede.status, 503);
+  assert.match(semRede.corpo.erro, /^Este arquivo ainda não foi baixado.*internet/);
+  assert.equal((await pedir('POST', '/sistema/exportar', { formato: 'protegido', senha })).corpo.codigo, 'ANEXOS_AUSENTES');
+  armazem._offline(false);
+  const n = armazem.baixados;
+  assert.ok(Buffer.from((await abrir()).binario).equals(PDF));
+  assert.ok(Buffer.from((await abrir()).binario).equals(PDF));
+  assert.equal(armazem.baixados, n + 1);
+
+  // Apagado: continua na nuvem por um dia e depois sai.
+  const outro = await anexar(Buffer.concat([PDF, Buffer.from('2')]));
+  await ok('POST', '/nuvem/sincronizar');
+  assert.equal(na.size, 2);
+  await ok('DELETE', `/correspondencias/anexos/${outro}`);
+  await ok('POST', '/nuvem/sincronizar');
+  assert.equal(na.size, 2);
+  for (const x of na.values()) x.criado_em = '2020-01-01T00:00:00Z';
+  nv.sincronia._vinculos[localId].anexos.em = 0;
+  await ok('POST', '/nuvem/sincronizar');
+  await espera(30);
+  assert.deepEqual([...na.keys()], [nome]);
+});
+
+test('anexos: o que passa do teto fica só no computador; dá para não enviar nenhum', async () => {
+  const cfg = lerConfig();
+  const teto = cfg.anexosBytes;
+  const doc = (await ok('GET', '/correspondencias?sentido=recebido')).itens[0].id;
+  cfg.anexosBytes = 8000;
+  const r = await app.atender({ metodo: 'POST', url: `/correspondencias/${doc}/anexos`, binario: Buffer.concat([Buffer.from('%PDF-1.7\n'), crypto.randomBytes(6000)]), cabecalhos: { 'x-nome': 'b.pdf' } });
+  assert.equal(r.status, 201, 'anexar funciona mesmo sem espaço na nuvem');
+  let e = await ok('POST', '/nuvem/sincronizar');
+  await espera(30);
+  e = await ok('GET', '/nuvem/estado');
+  assert.equal(e.igreja.anexos.semEspaco, 1);
+  assert.equal(e.igreja.anexos.erro, null);
+  assert.equal(armazem._anexos(gidAtual()).size, 1);
+  cfg.anexosBytes = teto;
+  await ok('POST', '/nuvem/sincronizar');
+  await espera(30);
+  assert.equal(armazem._anexos(gidAtual()).size, 2, 'com espaço, o que ficou de fora é enviado');
+
+  // Desligar: baixa o que falta aqui e tira os anexos da nuvem.
+  const dir = path.join(process.env.ROL_DADOS, 'anexos', localId);
+  fs.rmSync(dir, { recursive: true, force: true });
+  await ok('POST', '/nuvem/anexos', { ligados: false });
+  assert.equal(fs.readdirSync(dir).filter((f) => /^[0-9a-f]{32}$/.test(f)).length, 2);
+  await ok('POST', '/nuvem/sincronizar');
+  await espera(30);
+  assert.equal(armazem._anexos(gidAtual()).size, 0);
+  assert.equal((await ok('GET', '/nuvem/estado')).igreja.anexos.ligados, false);
 });
 
 test('desligar e apagar da nuvem (quem criou)', async () => {

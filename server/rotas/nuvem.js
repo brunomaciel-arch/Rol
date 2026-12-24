@@ -52,6 +52,7 @@ rotasNuvem.post('/pessoas/cancelar-convite', embrulhar((req) => n().sincronia.ca
 rotasNuvem.post('/pessoas/remover', embrulhar((req) => n().sincronia.removerAcesso(texto(req.body.uid))));
 rotasNuvem.post('/presenca', embrulhar((req) => (n().sincronia.definirArea(texto(req.body.area)), { ok: true })));
 rotasNuvem.post('/formulario', embrulhar(async (req) => (await n().sincronia.publicarFormulario(!!req.body.aberto), n().estado())));
+rotasNuvem.post('/anexos', embrulhar((req) => n().sincronia.definirAnexos(!!req.body.ligados)));
 rotasNuvem.post('/cadastros/buscar', embrulhar(async () => ({ novos: await n().sincronia.buscarCadastros() })));
 
 function gidValido(gid) {

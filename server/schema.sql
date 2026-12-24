@@ -420,14 +420,16 @@ BEGIN
   SELECT RAISE(ABORT, 'Documento expedido não pode ser alterado: cancele-o e expeça outro.');
 END;
 
--- Arquivos (PDF ou imagem) dos documentos recebidos e das versões assinadas, dentro do banco cifrado.
+-- Arquivos (PDF ou imagem) dos documentos recebidos e das versões assinadas. O conteúdo fica fora do
+-- banco, cifrado com a chave guardada aqui (ver server/anexos.js).
 CREATE TABLE IF NOT EXISTS anexos (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
   correspondencia_id INTEGER NOT NULL REFERENCES correspondencias(id) ON DELETE CASCADE,
   nome               TEXT NOT NULL,
   tipo               TEXT NOT NULL CHECK (tipo IN ('pdf','jpg','png')),
   tamanho            INTEGER NOT NULL,
-  conteudo           BLOB NOT NULL,
+  arquivo            TEXT NOT NULL UNIQUE,
+  chave              TEXT NOT NULL,
   criado_em          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 CREATE INDEX IF NOT EXISTS ix_anexos_correspondencia ON anexos(correspondencia_id);

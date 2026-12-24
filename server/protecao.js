@@ -5,12 +5,15 @@
 //   • ao abrir a igreja, se a última cópia externa tiver mais de 20 horas;
 //   • ao fechar a igreja ou o aplicativo, se algo foi alterado na sessão;
 //   • quando o usuário pede ("Copiar agora").
+// Os anexos dos documentos vão uma vez só, cifrados, para a pasta "… - anexos" ao lado das cópias;
+// ao restaurar uma cópia dali, o Rol os encontra sozinho.
 // Guarda as 10 cópias mais recentes de cada igreja na pasta. Os arquivos são os mesmos .sipb
 // cifrados: abrem com a senha ou com a chave de recuperação da igreja.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, perfil, imagemCifrada } from './db.js';
+import { copiarAnexos } from './anexos.js';
 import { registrar, registrarErro } from './registro.js';
 
 const MANTER = 10;
@@ -80,6 +83,7 @@ export function copiarParaExterna(motivo = 'manual') {
     if (!fs.existsSync(pasta)) throw new Error('Pasta indisponível (pendrive ou HD externo desconectado?).');
     const base = nomeBase();
     const destino = path.join(pasta, `${base} ${carimboLocal()}.sipb`);
+    copiarAnexos(db(), perfil(), path.join(pasta, `${base} - anexos`));
     const tmp = `${destino}.tmp`;
     fs.writeFileSync(tmp, imagemCifrada());
     fs.renameSync(tmp, destino);

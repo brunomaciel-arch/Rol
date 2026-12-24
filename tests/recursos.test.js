@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { novaSessao, comRecuperacao, cifrarV2, abrirComSenha, gerarSenha, gerarChaveRecuperacao, arquivoTemRecuperacao } from '../server/cripto.js';
+import crypto from 'node:crypto';
+import { novaSessao, comRecuperacao, cifrarArquivo, cifrarGcm, abrirComSenha, gerarSenha, gerarChaveRecuperacao, arquivoTemRecuperacao } from '../server/cripto.js';
 import { higienizar } from '../server/registro.js';
 
 const PASTA = fs.mkdtempSync(path.join(os.tmpdir(), 'rol-teste-'));
@@ -30,7 +31,7 @@ test('cofres: o arquivo abre com a senha ou com a chave de recuperação, e com 
   const senha = gerarSenha();
   const chave = gerarChaveRecuperacao();
   const sessao = comRecuperacao(novaSessao(senha), chave);
-  const buf = cifrarV2(Buffer.from('dados da igreja'), sessao);
+  const buf = cifrarArquivo(Buffer.from('dados da igreja'), sessao);
   assert.ok(arquivoTemRecuperacao(buf));
   assert.equal(abrirComSenha(buf, senha).via, 'senha');
   const r = abrirComSenha(buf, chave.toLowerCase().replace(/-/g, ' '));
@@ -182,4 +183,19 @@ test('busca de membros: sem acentos, por início de palavra e por telefone', asy
 test('registro de erros não guarda e-mail, CPF nem telefone', () => {
   const t = higienizar('falhou para maria@exemplo.com, CPF 123.456.789-09, tel (19) 98765-4321');
   assert.doesNotMatch(t, /maria@|123\.456|98765/);
+});
+
+test('arquivo compactado (v3) é menor, e o formato da 1.4 (v2) continua abrindo', () => {
+  const s = novaSessao('ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2');
+  const dados = Buffer.from('linha repetida de um banco de dados; '.repeat(5000));
+  const v3 = cifrarArquivo(dados, s);
+  assert.equal(v3[4], 3);
+  assert.ok(v3.length < dados.length / 10);
+  assert.ok(abrirComSenha(v3, 'ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2').dados.equals(dados));
+  const cab = Buffer.from(JSON.stringify({ cofres: s.cofres }));
+  const tam = Buffer.alloc(4);
+  tam.writeUInt32BE(cab.length);
+  const { iv, tag, corpo } = cifrarGcm(s.chaveDados, dados);
+  const v2 = Buffer.concat([Buffer.from('SIPB'), Buffer.from([2]), tam, cab, iv, tag, corpo]);
+  assert.ok(abrirComSenha(v2, 'ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2').dados.equals(dados));
 });

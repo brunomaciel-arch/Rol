@@ -7,6 +7,8 @@ rules_version = '2';
 //   • só contas com e-mail confirmado usam a nuvem (nunca anônimas);
 //   • cada conta só lê e grava as igrejas a que tem acesso (quem criou + convidados que aceitaram);
 //   • os pedaços do arquivo têm tamanho limitado e só entram junto com uma versão nova válida;
+//   • os arquivos anexados têm tamanho limitado e, somados, não passam do teto por igreja
+//     (limiteAnexos, abaixo): assim uma igreja só não ocupa o espaço gratuito de todas;
 //   • a caixa de entrada do formulário aceita só cadastros cifrados para aquela igreja, com o
 //     link aberto, e ninguém de fora lê o que chegou;
 //   • tudo o que não está liberado aqui é proibido.
@@ -41,6 +43,19 @@ service cloud.firestore {
     }
     function membroDepois(gid) {
       return verificado() && existsAfter(caminhoIgreja(gid)) && request.auth.uid in getAfter(caminhoIgreja(gid)).data.membros;
+    }
+    // Teto de anexos por igreja, em bytes. Para mudar: aqui e em config/nuvem.json (anexosMB).
+    function limiteAnexos() {
+      return 40000000;
+    }
+    function caminhoAnexo(gid, a) {
+      return /databases/$(database)/documents/igrejas/$(gid)/anexos/$(a);
+    }
+    function caminhoUso(gid) {
+      return /databases/$(database)/documents/igrejas/$(gid)/uso/anexos;
+    }
+    function usoAntes(gid) {
+      return exists(caminhoUso(gid)) ? get(caminhoUso(gid)).data.bytes : 0;
     }
     function texto(v, max) {
       return v is string && v.size() <= max;
@@ -147,6 +162,61 @@ service cloud.firestore {
           && request.resource.data.versao == getAfter(caminhoIgreja(gid)).data.versao
           && int(n) < getAfter(caminhoIgreja(gid)).data.partes;
         allow delete: if membroAgora(gid);
+      }
+
+      // Arquivos anexados aos documentos, já cifrados: um registro (tamanho e resumo) e os pedaços.
+      // O registro entra e sai junto com a soma em uso/anexos, um anexo por gravação.
+      match /anexos/{a} {
+        allow get, list: if membroAgora(gid);
+        allow create: if membroAgora(gid)
+          && a.matches('^[0-9a-f]{32}$')
+          && request.resource.data.keys().hasOnly(['tamanho', 'partes', 'sha256', 'completo', 'por', 'criado_em'])
+          && request.resource.data.tamanho is int && request.resource.data.tamanho > 0 && request.resource.data.tamanho <= 10000100
+          && request.resource.data.partes is int
+          && request.resource.data.partes * 750000 >= request.resource.data.tamanho
+          && (request.resource.data.partes - 1) * 750000 < request.resource.data.tamanho
+          && request.resource.data.sha256 is string && request.resource.data.sha256.matches('^[0-9a-f]{64}$')
+          && request.resource.data.completo == false
+          && request.resource.data.por == request.auth.uid
+          && request.resource.data.criado_em == request.time
+          && getAfter(caminhoUso(gid)).data.ultimo == a
+          && getAfter(caminhoUso(gid)).data.bytes == usoAntes(gid) + request.resource.data.tamanho;
+        allow update: if membroAgora(gid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completo'])
+          && request.resource.data.completo is bool;
+        allow delete: if membroAgora(gid)
+          && getAfter(caminhoUso(gid)).data.ultimo == a
+          && getAfter(caminhoUso(gid)).data.bytes == usoAntes(gid) - resource.data.tamanho;
+
+        match /partes/{n} {
+          allow get: if membroAgora(gid);
+          allow create, update: if membroAgora(gid)
+            && n.matches('^([0-9]|1[0-3])$')
+            && request.resource.data.keys().hasOnly(['dados'])
+            && request.resource.data.dados is bytes
+            && request.resource.data.dados.size() <= 750000
+            && get(caminhoAnexo(gid, a)).data.completo == false
+            && int(n) < get(caminhoAnexo(gid, a)).data.partes;
+          allow delete: if membroAgora(gid);
+        }
+      }
+
+      // Total ocupado pelos anexos: só muda junto com o anexo que entrou ou saiu.
+      match /uso/{doc} {
+        allow get: if membroAgora(gid);
+        allow create, update: if membroAgora(gid)
+          && doc == 'anexos'
+          && request.resource.data.keys().hasOnly(['bytes', 'ultimo'])
+          && request.resource.data.bytes is int && request.resource.data.bytes >= 0
+          && request.resource.data.ultimo is string && request.resource.data.ultimo.matches('^[0-9a-f]{32}$')
+          && ((!exists(caminhoAnexo(gid, request.resource.data.ultimo))
+                && existsAfter(caminhoAnexo(gid, request.resource.data.ultimo))
+                && request.resource.data.bytes <= limiteAnexos()
+                && request.resource.data.bytes == usoAntes(gid) + getAfter(caminhoAnexo(gid, request.resource.data.ultimo)).data.tamanho)
+            || (exists(caminhoAnexo(gid, request.resource.data.ultimo))
+                && !existsAfter(caminhoAnexo(gid, request.resource.data.ultimo))
+                && request.resource.data.bytes == usoAntes(gid) - get(caminhoAnexo(gid, request.resource.data.ultimo)).data.tamanho));
+        allow delete: if membroAgora(gid) && (resource == null || resource.data.bytes == 0);
       }
 
       // Quem está com a igreja aberta agora (nome, computador e área da tela).

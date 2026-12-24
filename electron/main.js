@@ -157,9 +157,9 @@ function registrarIpc() {
   });
 
   // Exportação: o arquivo é gerado no núcleo e gravado onde o usuário escolher.
-  ipcMain.handle('exportar', async (evento, { formato, senha }) => {
+  ipcMain.handle('exportar', async (evento, { formato, senha, semAnexosAusentes }) => {
     if (!deConfianca(evento)) return { status: 403, corpo: { erro: 'Origem não permitida.' } };
-    const r = await nucleo.atender({ metodo: 'POST', url: '/sistema/exportar', corpo: { formato, senha } });
+    const r = await nucleo.atender({ metodo: 'POST', url: '/sistema/exportar', corpo: { formato, senha, semAnexosAusentes: !!semAnexosAusentes } });
     if (r.status >= 400 || !r.binario) return r;
     const escolha = await dialog.showSaveDialog(janela, {
       title: 'Salvar exportação',

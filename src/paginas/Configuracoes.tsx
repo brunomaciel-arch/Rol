@@ -15,6 +15,7 @@ interface Status {
   arquivo: string;
   pastaDados: string;
   tamanho: number;
+  anexos: { quantidade: number; tamanho: number; ausentes: number };
   integridade: string;
   sqlite: string;
   ultimoBackup: string | null;
@@ -124,6 +125,8 @@ function Armazenamento() {
   const arquivo = useRef<HTMLInputElement>(null);
   const [exportar, setExportar] = useState<'protegido' | 'json' | 'db' | null>(null);
   const [restaurar, setRestaurar] = useState<{ arquivo: File; protegido: boolean } | null>(null);
+  const [semAusentes, setSemAusentes] = useState(false);
+  useEffect(() => setSemAusentes(false), [exportar]);
   const [senhaVista, setSenhaVista] = useState<string | null>(null);
   const [trabalhando, setTrabalhando] = useState(false);
 
@@ -133,7 +136,14 @@ function Armazenamento() {
   };
 
   const confirmarExportacao = async (senha: string) => {
-    const caminho = await api.exportar(exportar!, senha);
+    let caminho: string | null;
+    try {
+      caminho = await api.exportar(exportar!, senha, semAusentes);
+    } catch (e) {
+      if ((e as ApiErro).codigo !== 'ANEXOS_AUSENTES') throw e;
+      setSemAusentes(true);
+      throw new Error(`${(e as ApiErro).message} Conecte-se à internet e tente mais tarde, ou confirme de novo para exportar sem ${/^1 /.test((e as ApiErro).message) ? 'ele' : 'eles'}.`);
+    }
     setExportar(null);
     if (caminho) {
       toast('ok', `Exportado para ${caminho}`);
@@ -208,6 +218,7 @@ function Armazenamento() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <Dado rotulo="Tamanho" valor={bytes(s.tamanho)} />
+              {s.anexos.quantidade > 0 && <Dado rotulo="Arquivos anexados" valor={`${s.anexos.quantidade} · ${bytes(s.anexos.tamanho)}${s.anexos.ausentes ? ` · ${s.anexos.ausentes} fora deste computador` : ''}`} />}
               <Dado rotulo="Pessoas" valor={s.contagens.pessoas} />
               <Dado rotulo="Lançamentos" valor={s.contagens.movimentacoes} />
             </div>

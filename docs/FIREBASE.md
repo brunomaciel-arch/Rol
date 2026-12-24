@@ -120,6 +120,13 @@ Não use restrição por "referenciadores HTTP": o programa de desktop não envi
 
 No Spark, por projeto: 1 GiB guardado, 50 mil leituras e 20 mil gravações por dia, 10 GiB de saída por mês (Firestore); Hosting com 10 GB e 360 MB/dia de transferência. Uma igreja média ocupa poucos MB; o Rol guarda na nuvem só a versão atual (o histórico fica nos backups locais).
 
+**Arquivos anexados (a partir da 1.5):** cada anexo é enviado uma vez, já cifrado, e outro computador só o baixa ao abri-lo. As regras limitam cada igreja a **40 MB de anexos**, para que uma só não ocupe o espaço gratuito de todas: com o teto cheio, cabem cerca de 25 igrejas em 1 GiB. Para mudar o teto, altere os dois lugares e publique de novo com `npm run nuvem:publicar`:
+
+- `firestore.rules`: função `limiteAnexos()`, em bytes (é o que vale);
+- `config/nuvem.json`: `anexosMB`, em MB (o que o aplicativo mostra e respeita).
+
+**Ao passar da 1.4 para a 1.5, publique as regras novas** (`npm run nuvem:publicar`). Sem isso, tudo continua sincronizando, menos os anexos, que ficam só no computador em que foram guardados.
+
 Se um dia passar para o Blaze: orçamentos do Google Cloud **só avisam** — não param o Firestore. Para um teto real, é preciso uma função que desligue o faturamento (o que também derruba a sincronização de todas as igrejas). Leia a documentação do Firebase sobre *budget alerts* e *spend caps* antes.
 
 ## Testes das regras

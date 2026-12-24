@@ -117,6 +117,18 @@ export class Firestore {
     const r = await this.#pedir(`${this.base}/${caminhoColecao}?pageSize=${limite}`);
     return (r?.documents || []).map(doc);
   }
+
+  /** Lista todos os documentos de uma (sub)coleção, página por página. */
+  async listarTudo(caminhoColecao) {
+    const todos = [];
+    let pagina = '';
+    do {
+      const r = await this.#pedir(`${this.base}/${caminhoColecao}?pageSize=300${pagina && `&pageToken=${encodeURIComponent(pagina)}`}`);
+      todos.push(...(r?.documents || []).map(doc));
+      pagina = r?.nextPageToken || '';
+    } while (pagina);
+    return todos;
+  }
 }
 
 function traduzir(e) {

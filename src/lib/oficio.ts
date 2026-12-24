@@ -64,6 +64,8 @@ export interface IgrejaTimbre {
   data_organizacao: string | null;
 }
 export interface Anexo {
+  /** O arquivo já está neste computador (senão, é baixado da nuvem ao abrir). */
+  local: boolean;
   id: number;
   nome: string;
   tipo: 'pdf' | 'jpg' | 'png';
@@ -108,7 +110,7 @@ export interface Oficio extends Omit<DocResumo, 'anexos'> {
 
 export const ESPECIE: Record<string, string> = { oficio: 'Ofício', comunicado: 'Comunicado', outro: 'Documento' };
 export const numeroDe = (d: Pick<DocResumo, 'especie' | 'numero' | 'ano'>) => (d.numero ? `${ESPECIE[d.especie]} nº ${String(d.numero).padStart(3, '0')}/${d.ano}` : ESPECIE[d.especie]);
-export const tamanhoBR = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1).replace('.', ',')} MB`);
+export const tamanhoBR = (n: number) => (n < 1e6 ? `${n ? Math.max(1, Math.round(n / 1000)) : 0} KB` : `${(n / 1e6).toFixed(1).replace('.', ',')} MB`);
 export const nomeArquivoDe = (d: Pick<Oficio, 'especie' | 'numero' | 'ano' | 'assunto'>) =>
   `${d.numero ? `${ESPECIE[d.especie]} ${String(d.numero).padStart(3, '0')}-${d.ano}` : `${ESPECIE[d.especie]} (rascunho)`} - ${d.assunto || 'sem assunto'}`.slice(0, 120);
 

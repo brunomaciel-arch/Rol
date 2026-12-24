@@ -1,9 +1,9 @@
 // Ofícios e documentos do Conselho e do pastor: expedidos (rascunho → expedido, com numeração anual)
-// e recebidos (com o arquivo guardado no banco cifrado). Liga-se às atas nos dois sentidos.
+// e recebidos (com o arquivo guardado, cifrado, na pasta de anexos da igreja). Liga-se às atas nos dois sentidos.
 
 import { Router, raw } from 'express';
-import fs from 'node:fs';
-import { db, transacao, erro, perfil, arquivoProtegido } from '../db.js';
+import { db, transacao, erro, perfil } from '../db.js';
+import { novoAnexo, guardarAnexo, lerAnexo, decifrarAnexo, temAnexo } from '../anexos.js';
 import { composicaoConselho } from '../servicos.js';
 import { hojeISO, ehDataValida } from '../regras/datas.js';
 import { dataBR, dataLonga } from '../modelos.js';
@@ -15,9 +15,8 @@ export const correspondencias = Router();
 
 const TEXTOS = ['emissor', 'tratamento', 'ac', 'complemento', 'versiculo', 'vocativo', 'titulo', 'introducao', 'frase_considerandos', 'frase_resolucoes', 'final', 'fecho', 'cidade', 'numero_origem', 'data_documento', 'prazo', 'observacoes', 'especie_livre'];
 const LISTAS = ['fatos', 'considerandos', 'resolucoes'];
-const LIMITE_ARQUIVO = 3_000_000;
-const LIMITE_TOTAL = 30_000_000;
-const LIMITE_NUVEM = 6_000_000; // a sincronização aceita ~6,7 MB por igreja
+const LIMITE_ARQUIVO = 10_000_000;
+const LIMITE_TOTAL = 200_000_000; // neste computador; na nuvem, ver nuvem/config.js (anexosMB)
 
 const json = (t) => {
   try {
@@ -44,7 +43,8 @@ function limparDados(d = {}) {
 }
 
 const COLUNAS = `c.id, c.sentido, c.especie, c.numero, c.ano, c.data, c.assunto, c.correspondente, c.status, c.dados, c.ata_id, c.resposta_a, c.expedido_em, c.motivo_cancelamento, c.criado_em`;
-const anexosDe = (id) => db().prepare('SELECT id, nome, tipo, tamanho, criado_em FROM anexos WHERE correspondencia_id = ? ORDER BY id').all(id);
+const anexosDe = (id) => db().prepare('SELECT id, nome, tipo, tamanho, criado_em, arquivo FROM anexos WHERE correspondencia_id = ? ORDER BY id').all(id)
+  .map(({ arquivo, ...a }) => ({ ...a, local: temAnexo(perfil(), arquivo) }));
 
 function obter(id) {
   const c = db().prepare(`SELECT ${COLUNAS} FROM correspondencias c WHERE c.id = ?`).get(Number(id));
@@ -302,20 +302,10 @@ correspondencias.delete('/:id', (req, res) => {
   if (c.sentido === 'expedido' && c.status !== 'rascunho') throw erro(409, 'Documento expedido não se apaga: cancele-o. O número continua reservado.');
   if (c.sentido === 'recebido' && c.ata_id) throw erro(409, 'Este documento foi levado a uma ata e não pode ser apagado.');
   db().prepare('DELETE FROM correspondencias WHERE id = ?').run(c.id);
-  compactar();
   res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------- arquivos
-/** Devolve o espaço de arquivos apagados (o arquivo da igreja é gravado e sincronizado inteiro). */
-function compactar() {
-  try {
-    db().exec('VACUUM');
-  } catch {
-    /* sem compactar, o espaço é reaproveitado pelos próximos arquivos */
-  }
-}
-
 /** Tipo pelo conteúdo, nunca pela extensão. */
 function tipoDe(b) {
   if (b.subarray(0, 1024).includes('%PDF-')) return 'pdf';
@@ -325,14 +315,6 @@ function tipoDe(b) {
 }
 const mb = (n) => `${(n / 1e6).toFixed(1).replace('.', ',')} MB`;
 
-function naNuvem() {
-  try {
-    return !!nuvem().estado().igreja?.vinculada;
-  } catch {
-    return false;
-  }
-}
-
 correspondencias.post('/:id/anexos', raw({ type: () => true, limit: '40mb' }), (req, res) => {
   const c = obter(req.params.id);
   const b = req.body;
@@ -340,12 +322,9 @@ correspondencias.post('/:id/anexos', raw({ type: () => true, limit: '40mb' }), (
   if (!Buffer.isBuffer(b) || !b.length) throw erro(400, 'Arquivo vazio.');
   const tipo = tipoDe(b);
   if (!tipo) throw erro(415, 'Use um arquivo PDF, JPG ou PNG.');
-  if (b.length > LIMITE_ARQUIVO) throw erro(413, `O arquivo tem ${mb(b.length)}; o limite é ${mb(LIMITE_ARQUIVO)}. Digitalize com qualidade menor ou em preto e branco.`);
+  if (b.length > LIMITE_ARQUIVO) throw erro(413, `O arquivo tem ${mb(b.length)}; o limite é ${mb(LIMITE_ARQUIVO)}. Digitalize com qualidade menor.`);
   const usado = db().prepare('SELECT COALESCE(SUM(tamanho), 0) n FROM anexos').get().n;
   if (usado + b.length > LIMITE_TOTAL) throw erro(413, `Os arquivos guardados chegariam a ${mb(usado + b.length)} (limite: ${mb(LIMITE_TOTAL)}). Remova arquivos antigos; o registro do documento continua.`);
-  const arquivo = arquivoProtegido(perfil());
-  const atual = fs.existsSync(arquivo) ? fs.statSync(arquivo).size : 0;
-  if (naNuvem() && atual + b.length > LIMITE_NUVEM) throw erro(413, `Com este arquivo, a igreja passaria do tamanho que a nuvem sincroniza (${mb(LIMITE_NUVEM)}). Remova arquivos antigos; o registro do documento continua.`);
   let nome = '';
   try {
     nome = decodeURIComponent(req.get('x-nome') || '');
@@ -353,20 +332,25 @@ correspondencias.post('/:id/anexos', raw({ type: () => true, limit: '40mb' }), (
     /* nome ilegível: usa o padrão */
   }
   nome = nome.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^\p{L}\p{N} ._()-]/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim().slice(0, 120) || 'Documento';
-  const id = Number(db().prepare('INSERT INTO anexos (correspondencia_id, nome, tipo, tamanho, conteudo) VALUES (?, ?, ?, ?, ?)').run(c.id, `${nome}.${tipo}`, tipo, b.length, b).lastInsertRowid);
+  const { arquivo, chave, cifrado } = novoAnexo(b);
+  guardarAnexo(perfil(), arquivo, cifrado);
+  const id = Number(db().prepare('INSERT INTO anexos (correspondencia_id, nome, tipo, tamanho, arquivo, chave) VALUES (?, ?, ?, ?, ?, ?)').run(c.id, `${nome}.${tipo}`, tipo, b.length, arquivo, chave).lastInsertRowid);
   res.status(201).json({ id });
 });
 
-correspondencias.get('/anexos/:id/arquivo', (req, res) => {
-  const a = db().prepare('SELECT nome, conteudo FROM anexos WHERE id = ?').get(Number(req.params.id));
+/** Conteúdo do arquivo. Se ainda não está neste computador, baixa da nuvem (uma vez só). */
+correspondencias.get('/anexos/:id/arquivo', async (req, res) => {
+  const a = db().prepare('SELECT nome, arquivo, chave FROM anexos WHERE id = ?').get(Number(req.params.id));
   if (!a) throw erro(404, 'Arquivo não encontrado.');
+  const cifrado = lerAnexo(perfil(), a.arquivo) ?? (await nuvem().sincronia.baixarAnexo(a.arquivo));
+  const conteudo = decifrarAnexo(cifrado, a.chave);
+  if (!conteudo) throw erro(422, 'O arquivo guardado está corrompido. Recupere-o de um backup.');
   res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(a.nome)}"`);
-  res.type('application/octet-stream').send(Buffer.from(a.conteudo));
+  res.type('application/octet-stream').send(conteudo);
 });
 
 correspondencias.delete('/anexos/:id', (req, res) => {
   if (!db().prepare('DELETE FROM anexos WHERE id = ?').run(Number(req.params.id)).changes) throw erro(404, 'Arquivo não encontrado.');
-  compactar();
   res.json({ ok: true });
 });
 
