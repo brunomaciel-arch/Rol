@@ -390,3 +390,44 @@ CREATE TABLE IF NOT EXISTS areas_protegidas (
   atualizado_em   TEXT,
   recuperacao_em  TEXT
 );
+
+-- Ofícios e documentos do Conselho e do pastor: expedidos (feitos no Rol) e recebidos.
+CREATE TABLE IF NOT EXISTS correspondencias (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  sentido             TEXT NOT NULL CHECK (sentido IN ('expedido','recebido')),
+  especie             TEXT NOT NULL DEFAULT 'oficio' CHECK (especie IN ('oficio','comunicado','outro')),
+  numero              INTEGER,               -- expedidos: numeração anual por espécie, dada ao expedir
+  ano                 INTEGER,
+  data                TEXT NOT NULL,         -- expedido: data do documento; recebido: data do recebimento
+  assunto             TEXT NOT NULL DEFAULT '',
+  correspondente      TEXT NOT NULL DEFAULT '', -- destinatário ou remetente
+  status              TEXT NOT NULL CHECK (status IN ('rascunho','expedido','cancelado','pendente','resolvido')),
+  dados               TEXT NOT NULL DEFAULT '{}', -- JSON: texto, listas, assinantes; nº de origem, prazo, observações
+  ata_id              INTEGER REFERENCES atas(id) ON DELETE SET NULL,
+  resposta_a          INTEGER REFERENCES correspondencias(id) ON DELETE SET NULL,
+  expedido_em         TEXT,
+  motivo_cancelamento TEXT,
+  criado_em           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  atualizado_em       TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_correspondencias_numero ON correspondencias(especie, ano, numero) WHERE sentido = 'expedido' AND numero IS NOT NULL;
+
+-- Documento expedido não muda (o que foi enviado fica registrado): cancela-se e faz-se outro.
+CREATE TRIGGER IF NOT EXISTS trg_correspondencia_expedida
+BEFORE UPDATE OF dados, assunto, correspondente, data, numero, ano, especie ON correspondencias
+WHEN OLD.sentido = 'expedido' AND OLD.status != 'rascunho'
+BEGIN
+  SELECT RAISE(ABORT, 'Documento expedido não pode ser alterado: cancele-o e expeça outro.');
+END;
+
+-- Arquivos (PDF ou imagem) dos documentos recebidos e das versões assinadas, dentro do banco cifrado.
+CREATE TABLE IF NOT EXISTS anexos (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  correspondencia_id INTEGER NOT NULL REFERENCES correspondencias(id) ON DELETE CASCADE,
+  nome               TEXT NOT NULL,
+  tipo               TEXT NOT NULL CHECK (tipo IN ('pdf','jpg','png')),
+  tamanho            INTEGER NOT NULL,
+  conteudo           BLOB NOT NULL,
+  criado_em          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS ix_anexos_correspondencia ON anexos(correspondencia_id);

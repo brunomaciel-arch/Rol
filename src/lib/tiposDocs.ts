@@ -53,6 +53,8 @@ export interface ItemAta {
   secao: 'expediente' | 'internos' | 'externos';
   /** Expediente: de quem veio o documento. */
   origem?: string;
+  /** Expediente: documento recebido registrado em Ofícios e documentos. */
+  documento_id?: number;
   votacao?: { modo: '' | 'unanime' | 'maioria' | 'votos'; favor?: number; contra?: number; abstencao?: number };
   titulo: string;
   /** Assunto tratado: o que foi apresentado e discutido. */

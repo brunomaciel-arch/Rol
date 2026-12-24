@@ -27,7 +27,7 @@ export const DIR_PERFIS = path.join(DIR_DADOS, 'perfis');
 export const DIR_BACKUPS = path.join(DIR_DADOS, 'backups');
 const ARQ_ULTIMO = path.join(DIR_DADOS, 'perfil-ativo.txt');
 const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-export const VERSAO_ESQUEMA = 6;
+export const VERSAO_ESQUEMA = 7;
 export const EXT = '.sipb';
 
 let conexao = null;
@@ -87,7 +87,7 @@ export function carimbo() {
 }
 
 // ---------------------------------------------------------------- esquema
-function migrar(c) {
+export function migrar(c) {
   const colunas = (tabela) => new Set(c.prepare(`PRAGMA table_info(${tabela})`).all().map((x) => x.name));
   const oficios = colunas('oficios');
   for (const [col, tipo] of [['telefone', 'TEXT'], ['email', 'TEXT'], ['presbiterio', 'TEXT']]) {
@@ -121,6 +121,8 @@ function migrar(c) {
   for (const col of ['complemento', 'bairro', 'cep', 'telefone', 'email', 'cnpj', 'site', 'data_organizacao']) {
     if (!igreja.has(col)) c.exec(`ALTER TABLE igreja ADD COLUMN ${col} TEXT`);
   }
+  // v1.5: papel timbrado dos ofícios (JSON: logotipo, modelo, fonte).
+  if (!igreja.has('timbre')) c.exec('ALTER TABLE igreja ADD COLUMN timbre TEXT');
   // v1.4: formato das atas, por livro (a ata lavrada guarda o seu).
   if (!colunas('livros_atas').has('formato')) c.exec('ALTER TABLE livros_atas ADD COLUMN formato TEXT');
   if (!colunas('atas').has('formato')) c.exec('ALTER TABLE atas ADD COLUMN formato TEXT');

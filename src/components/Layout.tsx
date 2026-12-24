@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet, ChevronDown, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet, ChevronDown, Mail, type LucideIcon } from 'lucide-react';
 import { PaletaBusca, useAtalhoBusca } from './Busca';
 import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
@@ -35,6 +35,7 @@ const SECOES: { id: string; rotulo: string; itens: ItemNav[] }[] = [
     rotulo: 'Conselho e secretaria',
     itens: [
       { para: '/atas', rotulo: 'Atas do Conselho', icone: ScrollText },
+      { para: '/oficios', rotulo: 'Ofícios e documentos', icone: Mail },
       { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
       { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
       { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },

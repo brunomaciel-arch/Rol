@@ -2,7 +2,7 @@
 
 ![Rol — secretaria da igreja local](docs/imagens/capa.png)
 
-**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários, **tesouraria** e área pastoral com plano de visitação e **aconselhamentos**, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
+**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, **ofícios e documentos**, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários, **tesouraria** e área pastoral com plano de visitação e **aconselhamentos**, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
 **Offline-first e local-first.** É um programa Electron sem servidor: nenhuma porta fica aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só abrem **com a senha da igreja** — no computador onde ela está ou, com a **nuvem opcional** (Firebase), em outros computadores da mesma conta, para onde vai apenas o arquivo **já cifrado**.
 
@@ -18,6 +18,9 @@
 <tr>
 <td><img src="docs/imagens/ata-assuntos.png" alt="Editor de ata"><br><b>Atas do Conselho</b> — cada assunto com <i>assunto tratado</i> e <i>resolução(ões)</i>; o texto da ata e as notas de rodapé são gerados ao lado.</td>
 <td><img src="docs/imagens/ata-lavrada.png" alt="Ata lavrada"><br><b>Ata lavrada</b> — parágrafo único, folhas numeradas, notas de rodapé e assinaturas, como pede o Regulamento de Atas.</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/imagens/oficio.png" alt="Ofícios e documentos"><br><b>Ofícios e documentos</b> — requerimentos, ofícios e comunicados do Conselho e do pastor, com a folha ao lado e o papel timbrado da igreja, prontos em PDF.</td>
 </tr>
 <tr>
 <td><img src="docs/imagens/visitacao.png" alt="Plano de visitação"><br><b>Plano de visitação</b> — famílias por prioridade, responsável por família e agenda semanal.</td>
@@ -197,6 +200,7 @@ server/
 ├── protecao.js            segunda pasta de backup (pendrive, HD externo, pasta sincronizada)
 ├── registro.js            registro de erros local (rol.log), sem dados de membros
 ├── importacao.js          importação de planilhas (.xlsx/.csv): colunas, conversões, duplicados, família
+├── oficios/modelos.js     modelos de ofícios, requerimento e comunicado
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
 ├── relatorio.js           relatório anual ao Presbitério (modelo CSM-IPB): cálculo, ajustes e totais
@@ -225,10 +229,11 @@ server/
                            visitacao, comunicacao, relatorio (anual ao Presbitério), areas, tesouraria, gabinete, nuvem
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
 ├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
+│                          Oficios, EditorOficio, ImprimirOficio,
 │                          Documentos, Funcoes, Pastoral, Visitacao, Comunicacao, RelatorioAnual, Aniversarios, Assembleias,
 │                          Configuracoes, Tesouraria, Aconselhamentos, Imprimir, ImprimirListas e ImprimirTesouraria (A4 / PDF)
 ├── components/            ui.tsx (primitivas), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
-│                          EmitirDocumento, EditorModelos, Protecao, AvisoProtecao, AvisoAtualizacao, Falha, PortaoArea,
+│                          EmitirDocumento, EditorModelos, PapelOficio, Anexos, DocumentoRecebido, Protecao, AvisoProtecao, AvisoAtualizacao, Falha, PortaoArea,
 │                          ContaNuvem, NuvemIgreja, StatusNuvem, HistoricoPastoral
 └── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas), relatorioAnual
 tests/regras.test.js       19 cenários (rol, governo, assembleia, pastoral, senha e cifra)
@@ -239,6 +244,7 @@ tests/v12.test.js          3 cenários (famílias e plano de visitação, lista 
 tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
 tests/v13-nuvem.test.js    11 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada)
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
+tests/v15-documentos.test.js 8 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos, papel timbrado, JSON, requerimento)
 ```
 
 ## Busca de membros
@@ -270,6 +276,17 @@ Segue o **Regulamento para Confecção de Atas dos Concílios da IPB** (Manual P
 - **Formato por livro** (*Livros → Formato das atas*), uniforme como pede o art. 6º §7º: **Seções em destaque** (subtítulos em negrito, cargos sublinhados, linhas numeradas, data e hora por extenso, assinatura na linha do texto e hífens até o fim da folha) ou **Texto corrido**. Fonte, linhas, assinaturas e lugar das resoluções podem ser ajustados. A ata lavrada guarda o formato em que foi lavrada.
 - **Expediente**: documentos recebidos numerados (Doc. nº 1, 2…), com a origem. **Resoluções**: uma por linha, enumeradas a), b), c), com registro opcional da **votação**. Também visitantes e reunião por videoconferência.
 - **Conferência antes de lavrar**: compara horas, datas e números por extenso com os algarismos, as notas de rodapé, presenças, votos e a numeração dos documentos. Só avisa; a decisão é do secretário.
+
+## Ofícios e documentos
+
+Documentos do Conselho e do pastor, criados e recebidos (*Conselho e secretaria → Ofícios e documentos*).
+
+- **Modelos**: solicitação de designação de pastor, ofício ao Presbitério com resolução do Conselho, ofício com considerandos e resoluções, requerimento em seções (fatos, fundamentação e pedido), comunicado, carta do pastor e em branco. O requerimento aceita outro órgão emissor (Junta Diaconal, sociedade interna) e até 12 assinaturas.
+- **Ligação com a ata**: escolhida a ata lavrada, entram a data, o número, as folhas, o livro e as resoluções marcadas. Atas do livro disciplinar não aparecem, pelo sigilo.
+- **Expedir** dá o número do ano (ex.: **Ofício nº 003/2026**) e torna o texto definitivo. Campos em branco (`____`) impedem a expedição. Documento expedido se cancela com motivo; o número não é reutilizado.
+- **Papel timbrado**: logotipo, dados da igreja no cabeçalho ou só o logotipo, fonte e linha extra. Repete-se em todas as folhas do PDF.
+- **Recebidos**: remetente, número de origem, prazo, observações e arquivos. O pendente é oferecido no expediente da ata do Conselho e recebe baixa quando a ata é lavrada ou a resposta é expedida.
+- **Arquivos** (PDF, JPG, PNG) ficam cifrados dentro da igreja e vão nos backups: até 3 MB cada e 30 MB no total. Com a nuvem ligada, o arquivo inteiro da igreja precisa ficar abaixo de 6 MB. *Abrir* cria uma cópia temporária fora da base cifrada, apagada ao fechar a igreja ou o Rol.
 
 ## Cartas e certidões
 

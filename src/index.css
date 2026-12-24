@@ -402,3 +402,201 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Ofícios e documentos ---------- */
+.papel-oficio {
+  font-family: Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif;
+  color: #000;
+}
+.papel-oficio.of-times {
+  font-family: 'Times New Roman', 'Liberation Serif', 'Tinos', 'Nimbus Roman', Times, serif;
+}
+.folha-oficio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  height: 297mm;
+  box-sizing: border-box;
+  padding: 14mm 25mm 12mm 30mm;
+  overflow: hidden;
+  background: #fff;
+  font-size: 11.5pt;
+  line-height: 1.42;
+  break-after: page;
+}
+.of-times .folha-oficio {
+  font-size: 12.5pt;
+}
+.papel-oficio p {
+  margin: 0;
+}
+.papel-oficio b,
+.of-forte {
+  font-weight: 700;
+}
+.of-cab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-bottom: 9mm;
+}
+.of-cab img {
+  flex: none;
+  width: auto;
+  height: 24mm;
+  max-width: 55mm;
+  object-fit: contain;
+}
+.of-completo {
+  gap: 6mm;
+  padding-bottom: 4mm;
+  border-bottom: 1px solid #000;
+}
+.of-completo > div {
+  flex: 1;
+  text-align: center;
+  font-size: 9pt;
+  line-height: 1.35;
+}
+.of-completo .of-nome {
+  font-size: 14pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.of-linha {
+  font-weight: 700;
+}
+.of-simples {
+  justify-content: flex-end;
+}
+.of-simples .of-nome {
+  font-size: 13pt;
+  font-weight: 700;
+}
+.of-corpo {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.of-rodape {
+  flex: none;
+  padding-top: 2.5mm;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  text-align: center;
+}
+.of-simples ~ .of-rodape {
+  border-top: 1px solid #000;
+}
+.of-pagina {
+  text-align: right;
+}
+.of-data {
+  display: flex;
+  justify-content: space-between;
+  gap: 8mm;
+  padding-bottom: 8mm;
+}
+.of-dest {
+  padding-bottom: 5mm;
+}
+.of-assunto {
+  padding-bottom: 7mm;
+}
+.of-titulo {
+  padding-bottom: 5mm;
+  text-align: center;
+  font-size: 13pt;
+  font-weight: 700;
+}
+.of-subtitulo {
+  padding-bottom: 6mm;
+  text-align: center;
+  font-weight: 700;
+}
+.of-subtitulo span {
+  font-weight: 400;
+}
+.of-emissor {
+  padding-bottom: 7mm;
+  text-align: center;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.of-secao {
+  padding: 2mm 0 3mm;
+  font-weight: 700;
+}
+.of-versiculo {
+  padding-top: 12mm;
+  text-align: center;
+  font-style: italic;
+}
+.of-p,
+.of-li {
+  padding-bottom: 3.6mm;
+  text-align: justify;
+  overflow-wrap: break-word;
+}
+.of-li {
+  position: relative;
+  padding-bottom: 2.4mm;
+  padding-left: 12mm;
+}
+.of-n {
+  position: absolute;
+  left: 0;
+  width: 9mm;
+  text-align: right;
+}
+.of-cortado {
+  padding-bottom: 0;
+  text-align-last: justify;
+}
+.of-fim {
+  padding-top: 2mm;
+}
+.of-assinaturas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14mm 12mm;
+  padding-top: 20mm;
+  text-align: center;
+}
+.of-assinaturas > div {
+  width: 70mm;
+}
+.of-traco {
+  display: block;
+  margin-bottom: 1.5mm;
+  border-top: 1px solid #000;
+}
+.of-branco {
+  background: #ffe08a;
+  color: inherit;
+}
+.folha-oficio .folha-marca {
+  z-index: 1;
+}
+@media screen {
+  .folha-oficio {
+    margin: 0 auto 10mm;
+    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+  }
+  /* Prévia ao lado do formulário: a mesma folha, reduzida. */
+  .of-previa {
+    zoom: 0.62;
+  }
+}
+@media print {
+  .folha-oficio {
+    margin: 0;
+  }
+  .folha-oficio:last-child {
+    break-after: auto;
+  }
+  .of-branco {
+    background: none;
+  }
+}

@@ -29,6 +29,13 @@ export function lerFormato(v) {
   return r;
 }
 
+/** Uma resolução por linha, sem marcadores ("1)", "-") nem pontuação final. */
+export const separarResolucoes = (texto) =>
+  String(texto || '')
+    .split(/\n+/)
+    .map((l) => l.trim().replace(/^(?:[-–•]|\d{1,2}[).]|[a-z]\))\s+/i, '').replace(/[.;,]+$/, ''))
+    .filter(Boolean);
+
 // Destaques no texto: **negrito**, _sublinhado_ e *itálico*, sempre em volta de palavras inteiras.
 // "____" (campo em branco) e sublinhados no meio de palavras ou e-mails não contam como marca.
 const MARCAS = [

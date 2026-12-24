@@ -15,7 +15,7 @@ import { TIPOS } from '../regras/catalogo.js';
 import { eventosValidos } from '../regras/situacao.js';
 import { hojeISO, ehDataValida, somarMeses } from '../regras/datas.js';
 import { renderizar, dataExtenso, dataLonga, horaExtenso, horaPorExtenso, diaPorExtenso, lista, dataBR } from '../modelos.js';
-import { lerFormato, semDestaques } from '../regras/formato-ata.js';
+import { lerFormato, semDestaques, separarResolucoes } from '../regras/formato-ata.js';
 import { conferirAta } from '../regras/conferencia-ata.js';
 import { modeloPara } from './documentos.js';
 
@@ -374,10 +374,7 @@ function fraseLocal(local) {
 
 /** Várias linhas na caixa de resoluções viram uma enumeração: "a) …; b) …; e c) …". */
 function enumerar(texto, marca = (k) => `${String.fromCharCode(97 + k)})`) {
-  const linhas = String(texto || '')
-    .split(/\n+/)
-    .map((l) => l.trim().replace(/^(?:[-–•]|\d{1,2}[).]|[a-z]\))\s+/i, '').replace(/[.;,]+$/, ''))
-    .filter(Boolean);
+  const linhas = separarResolucoes(texto);
   if (linhas.length < 2 || linhas.length > 26) return linhas.join(' ');
   return linhas.map((l, k) => `${k === linhas.length - 1 ? 'e ' : ''}${marca(k)} ${l}`).join('; ');
 }
@@ -591,8 +588,12 @@ atas.post('/:id/lavrar', (req, res) => {
   transacao((c) => {
     c.prepare(`UPDATE atas SET status = 'lavrada', lavrada_em = strftime('%Y-%m-%dT%H:%M:%SZ','now'), folha_inicial = ?, folhas = ?, formato = ? WHERE id = ?`)
       .run(l.folha_inicial + usadas, folhas, JSON.stringify(lerFormato(l.formato)), a.id);
-    // A ata anterior foi lida e aprovada nesta reunião.
     const d = json(a.dados, {});
+    // Documentos recebidos levados a esta ata: dá-se baixa neles, com o vínculo.
+    for (const i of a.tipo === 'auto' ? [] : d.itens ?? []) {
+      if (i.documento_id) c.prepare("UPDATE correspondencias SET ata_id = ?, status = 'resolvido' WHERE id = ? AND sentido = 'recebido' AND ata_id IS NULL").run(a.id, Number(i.documento_id));
+    }
+    // A ata anterior foi lida e aprovada nesta reunião.
     if (a.tipo !== 'auto' && ['aprovada', 'aprovada_emendas'].includes(d.ata_anterior?.situacao)) {
       c.prepare(`UPDATE atas SET aprovada_em = ? WHERE id = (
                    SELECT a2.id FROM atas a2 JOIN livros_atas l2 ON l2.id = a2.livro_id

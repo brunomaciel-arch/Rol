@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('secretaria', {
   abrirPastaDados: () => ipcRenderer.invoke('abrir-pasta-dados'),
   /** Gera um arquivo no núcleo (ex.: formulário de cadastro) e o salva onde o usuário escolher. */
   baixar: (url, corpo) => ipcRenderer.invoke('baixar', { url, corpo }),
+  /** Arquivo anexado a um documento: 'abrir' (cópia temporária) ou 'salvar'. */
+  anexo: (id, acao) => ipcRenderer.invoke('anexo', { id, acao }),
   mostrarArquivo: (caminho) => ipcRenderer.invoke('mostrar-arquivo', caminho),
   escolherPasta: (titulo) => ipcRenderer.invoke('escolher-pasta', { titulo }),
   /** Importa os cadastros (.sipc) de uma pasta para a fila. */

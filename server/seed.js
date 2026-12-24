@@ -337,6 +337,27 @@ c.exec('COMMIT');
     await pedir('PUT', '/sistema/igreja', { bairro: 'Centro', cep: '13010-000', telefone: '(19) 3200-0000', email: 'secretaria@ipdemo.example', data_organizacao: '1952-03-16' });
     await pedir('PUT', `/relatorio-anual/${ANO}`, { valores: { pontos_pregacao: 1, saldo_anterior: 18250.4, rec_dizimos: 412300, rec_especificas: 38900, desp_causas_locais: 196400, desp_sustento: 118000, desp_missoes: 24000, desp_evangelismo: 9800, desp_patrimonio: 31000, desp_verba_presbiterial: 8200, desp_dizimo_sc: 41230, saldo_seguinte: 40820.4, dizimo_dizimos: 'sim', tem_planejamento: 'sim' } });
 
+    // Ofícios e documentos: dois recebidos, um ofício expedido a partir da ata, um requerimento em rascunho.
+    await pedir('POST', '/correspondencias', { sentido: 'recebido', data: somarDias(HOJE, -12), assunto: 'Convocação para a reunião ordinária do Presbitério', correspondente: 'Presbitério Exemplo', dados: { numero_origem: `07/${ANO}`, data_documento: somarDias(HOJE, -14), prazo: somarDias(HOJE, 15), observacoes: 'Pede a nomeação do representante e a remessa do relatório anual.' } });
+    await pedir('POST', '/correspondencias', { sentido: 'recebido', data: somarDias(HOJE, -4), assunto: 'Pedido de verba para o conserto do bebedouro', correspondente: 'Junta Diaconal', dados: { data_documento: somarDias(HOJE, -5) } });
+    const ataBase = (await pedir('GET', '/correspondencias/atas'))[0];
+    const oficioId = (await pedir('POST', '/correspondencias', { modelo: 'pastor_efetivo', ata_id: ataBase.id })).id;
+    const oficio = await pedir('GET', `/correspondencias/${oficioId}`);
+    await pedir('PUT', `/correspondencias/${oficioId}`, { ...oficio, data: somarDias(HOJE, -30) });
+    await pedir('POST', `/correspondencias/${oficioId}/expedir`, {});
+    const req = await pedir('GET', `/correspondencias/${(await pedir('POST', '/correspondencias', { modelo: 'requerimento' })).id}`);
+    await pedir('PUT', `/correspondencias/${req.id}`, {
+      ...req,
+      assunto: 'Autorização para organizar em igreja a congregação do Jardim Exemplo',
+      dados: {
+        ...req.dados,
+        fatos: ['A congregação reúne-se há doze anos no Jardim Exemplo, com cultos dominicais e Escola Dominical', 'O número de membros comungantes cresceu nos últimos três anos e a congregação mantém as próprias despesas'],
+        considerandos: ['que a congregação dispõe de liderança local formada e em atividade', 'há local de culto próprio, com a documentação regular', ', por fim, que a organização favorece o testemunho do Evangelho naquele bairro'],
+        resolucoes: ['Receber este requerimento e submetê-lo à apreciação do Concílio', 'Nomear comissão para visitar a congregação e dar parecer', 'Comunicar a decisão a este Conselho'],
+        versiculo: '“Tudo, porém, seja feito com decência e ordem.” (1 Coríntios 14.40)',
+      },
+    });
+
     // Tesouraria (senha própria) com um ano de movimento fictício.
     await pedir('POST', '/areas/tesouraria/criar', { senha: SENHA_TESOURARIA });
     const contaBanco = (await pedir('POST', '/tesouraria/contas', { nome: 'Banco do Brasil — conta corrente', tipo: 'banco', banco: 'Banco do Brasil', saldo_inicial: 1825040, data_saldo_inicial: `${ANO - 1}-12-31` })).id;

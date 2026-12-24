@@ -31,6 +31,9 @@ const Funcoes = sobDemanda(() => import('./paginas/Funcoes'), 'Funcoes');
 const Comunicacao = sobDemanda(() => import('./paginas/Comunicacao'), 'Comunicacao');
 const RelatorioAnual = sobDemanda(() => import('./paginas/RelatorioAnual'), 'RelatorioAnual');
 const Tesouraria = sobDemanda(() => import('./paginas/Tesouraria'), 'Tesouraria');
+const Oficios = sobDemanda(() => import('./paginas/Oficios'), 'Oficios');
+const EditorOficio = sobDemanda(() => import('./paginas/EditorOficio'), 'EditorOficio');
+const ImprimirOficio = sobDemanda(() => import('./paginas/ImprimirOficio'), 'ImprimirOficio');
 const ImprimirDocumento = sobDemanda(() => import('./paginas/Imprimir'), 'ImprimirDocumento');
 const ImprimirAta = sobDemanda(() => import('./paginas/Imprimir'), 'ImprimirAta');
 const ImprimirLivro = sobDemanda(() => import('./paginas/Imprimir'), 'ImprimirLivro');
@@ -61,6 +64,7 @@ createRoot(document.getElementById('root')!).render(
               <Routes>
                 <Route index element={<Inicio />} />
                 <Route path="imprimir">
+                  <Route path="oficio/:id" element={<ImprimirOficio />} />
                   <Route path="documento/:id" element={<ImprimirDocumento />} />
                   <Route path="ata/:id" element={<ImprimirAta />} />
                   <Route path="livro/:id" element={<ImprimirLivro />} />
@@ -83,6 +87,8 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="governo" element={<Governo />} />
                   <Route path="atas" element={<Atas />} />
                   <Route path="atas/:id" element={<EditorAta />} />
+                  <Route path="oficios" element={<Oficios />} />
+                  <Route path="oficios/:id" element={<EditorOficio />} />
                   <Route path="documentos" element={<Documentos />} />
                   <Route path="funcoes" element={<Funcoes />} />
                   <Route path="comunicacao" element={<Comunicacao />} />

@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Wand2, Save, Printer, Lock, Plus, Trash2, FilePen, AlertTriangle, ListPlus, ScrollText } from 'lucide-react';
+import { ArrowDown, ArrowUp, Wand2, Save, Printer, Lock, Plus, Trash2, FilePen, AlertTriangle, ListPlus, ScrollText, Inbox } from 'lucide-react';
 import { api, ApiErro } from '../lib/api';
 import { useToast } from '../lib/contexto';
 import { dataBR, dataExtenso, hoje, semTitulo } from '../lib/formato';
@@ -132,7 +132,7 @@ export function EditorAta() {
       ) : (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-6">
-            {ehAuto ? <FormAuto r={r} mudarDados={mudarDados} /> : <FormAta r={r} ctx={ctx} mudar={mudar} mudarDados={mudarDados} />}
+            {ehAuto ? <FormAuto r={r} mudarDados={mudarDados} /> : <FormAta comDocumentos={ata.livro.tipo === 'conselho'} r={r} ctx={ctx} mudar={mudar} mudarDados={mudarDados} />}
           </div>
           <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">
             <Cartao
@@ -204,7 +204,7 @@ export function EditorAta() {
 }
 
 // ---------------------------------------------------------------- formulário da ata
-function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta | null; mudar: (p: Partial<Rascunho>) => void; mudarDados: (p: Partial<DadosAta>) => void }) {
+function FormAta({ r, ctx, mudar, mudarDados, comDocumentos }: { comDocumentos: boolean; r: Rascunho; ctx: ContextoAta | null; mudar: (p: Partial<Rascunho>) => void; mudarDados: (p: Partial<DadosAta>) => void }) {
   const d = r.dados;
   const presentes = d.presentes ?? [];
   const nomesPresentes = presentes.filter((p) => p.presente !== false).map((p) => (p.funcao === 'pastor' ? `Rev. ${semTitulo(p.nome)}` : p.funcao === 'presbitero' ? `Presb. ${semTitulo(p.nome)}` : p.nome));
@@ -341,6 +341,7 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
           ))}
           <Botao tamanho="sm" onClick={() => setItens([...itens, { secao: 'internos', titulo: '', texto: '', resolucao: '' }])}><Plus className="size-3.5" /> Assunto</Botao>
         </div>
+        {comDocumentos && <DocumentosParaAta r={r} mudar={mudar} />}
         {ctx && <Sugestoes ctx={ctx} r={r} mudar={mudar} />}
       </Cartao>
 
@@ -373,6 +374,30 @@ function Votacao({ valor, aoMudar }: { valor: ItemAta['votacao']; aoMudar: (v: I
 }
 
 /** Movimentações e atos pastorais do período, para entrar na ata com um clique. */
+/** Documentos recebidos pendentes: entram no expediente e recebem baixa quando a ata é lavrada. */
+function DocumentosParaAta({ r, mudar }: { r: Rascunho; mudar: (p: Partial<Rascunho>) => void }) {
+  const [docs, setDocs] = useState<{ id: number; data: string; assunto: string; correspondente: string }[]>([]);
+  useEffect(() => {
+    api.get<typeof docs>('/correspondencias/para-ata').then(setDocs).catch(() => {});
+  }, []);
+  const itens = r.dados.itens ?? [];
+  const faltam = docs.filter((d) => !itens.some((i) => i.documento_id === d.id));
+  if (!faltam.length) return null;
+  return (
+    <div className="mt-5 rounded-lg border border-ouro-600/25 bg-ouro-900/15 p-4">
+      <p className="mb-3 flex items-center gap-2 text-sm font-medium text-ouro-200"><Inbox className="size-4" /> Documentos recebidos ainda não levados à ata</p>
+      <ul className="space-y-2">
+        {faltam.map((d) => (
+          <li key={d.id} className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-sm text-chumbo-200">{d.assunto}<span className="block text-xs text-chumbo-400">{d.correspondente} · {dataBR(d.data)}</span></span>
+            <Botao tamanho="sm" onClick={() => mudar({ dados: { ...r.dados, itens: [...itens, { secao: 'expediente', titulo: d.assunto, origem: d.correspondente, texto: '', resolucao: '', documento_id: d.id }] } })}><Plus className="size-3.5" /> Incluir</Botao>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Sugestoes({ ctx, r, mudar }: { ctx: ContextoAta; r: Rascunho; mudar: (p: Partial<Rascunho>) => void }) {
   const movs = ctx.sugestoes.movimentacoes;
   const [sel, setSel] = useState<number[]>(() => movs.filter((m) => !m.jaEmAta || r.movimentacoes.includes(m.id)).map((m) => m.id));

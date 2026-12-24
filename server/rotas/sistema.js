@@ -7,7 +7,7 @@ import {
   db, perfil, listarPerfis, criarPerfil, abrirPerfil, protegerLegado, desativarPerfil, removerPerfil, persistir,
   substituirConteudo, senhaAtual, conferirSenha, imagemCifrada, imagemAberta, arquivoProtegido, carimbo,
   gerarRecuperacao, statusRecuperacao, senhaDaImagem,
-  DIR_BACKUPS, DIR_DADOS, EXT, erro, limpar, VERSAO_ESQUEMA,
+  DIR_BACKUPS, DIR_DADOS, EXT, erro, limpar, migrar, VERSAO_ESQUEMA,
 } from '../db.js';
 import { abrirComSenha, ehArquivoProtegido, arquivoTemRecuperacao } from '../cripto.js';
 import { configuracaoExterna, definirPastaExterna, copiarParaExterna, backupExternoAoAbrir, backupExternoAoFechar } from '../protecao.js';
@@ -16,7 +16,10 @@ import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '..
 
 export const sistema = Router();
 const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
-  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais'];
+  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais', 'correspondencias', 'anexos'];
+// JSON não guarda bytes: os arquivos anexados vão em base64.
+const paraJson = (linha) => Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, v instanceof Uint8Array ? { base64: Buffer.from(v).toString('base64') } : v]));
+const doJson = (v) => (v && typeof v === 'object' && typeof v.base64 === 'string' ? Buffer.from(v.base64, 'base64') : v);
 
 sistema.get('/catalogo', (_req, res) => {
   res.json({ tipos: TIPOS, situacoes: SITUACOES, funcoes: FUNCOES, cargos: CARGOS_ORGAO, materias: MATERIAS_ASSEMBLEIA });
@@ -264,7 +267,7 @@ sistema.post('/exportar', (req, res) => {
     nome = `${base}_SEM-PROTECAO.db`;
   } else if (formato === 'json') {
     const dados = { formato: 'secretaria-ipb', versao: VERSAO_ESQUEMA, exportado_em: new Date().toISOString(), perfil: perfil(), tabelas: {} };
-    for (const t of TABELAS) dados.tabelas[t] = db().prepare(`SELECT * FROM ${t}`).all();
+    for (const t of TABELAS) dados.tabelas[t] = db().prepare(`SELECT * FROM ${t}`).all().map(paraJson);
     corpo = Buffer.from(JSON.stringify(dados, null, 1));
     nome = `${base}_SEM-PROTECAO.json`;
   } else {
@@ -293,6 +296,7 @@ function jsonParaImagem(json) {
   const t = new DatabaseSync(':memory:');
   try {
     t.exec(schema);
+    migrar(t); // colunas acrescentadas em versões posteriores também precisam ser importadas
     t.exec('PRAGMA foreign_keys = OFF');
     t.exec('BEGIN');
     t.exec('DELETE FROM igreja');
@@ -301,7 +305,7 @@ function jsonParaImagem(json) {
       for (const linha of json.tabelas[tabela] || []) {
         const chaves = Object.keys(linha).filter((k) => cols.has(k));
         t.prepare(`INSERT INTO ${tabela} (${chaves.join(',')}) VALUES (${chaves.map((k) => ':' + k).join(',')})`)
-          .run(Object.fromEntries(chaves.map((k) => [k, linha[k]])));
+          .run(Object.fromEntries(chaves.map((k) => [k, doJson(linha[k])])));
       }
     }
     t.prepare('INSERT OR IGNORE INTO igreja (id) VALUES (1)').run();

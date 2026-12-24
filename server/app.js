@@ -19,6 +19,7 @@ import { pastoral } from './rotas/pastoral.js';
 import { cadastros } from './rotas/cadastros.js';
 import { importacao } from './rotas/importacao.js';
 import { documentos } from './rotas/documentos.js';
+import { correspondencias } from './rotas/correspondencias.js';
 import { atas } from './rotas/atas.js';
 import { funcoes } from './rotas/funcoes.js';
 import { visitacao } from './rotas/visitacao.js';
@@ -72,6 +73,7 @@ function criarApp() {
   a.use('/api/importacao', importacao);
   a.use('/api/documentos', documentos);
   a.use('/api/atas', atas);
+  a.use('/api/correspondencias', correspondencias);
   a.use('/api/funcoes', funcoes);
   a.use('/api/visitacao', visitacao);
   a.use('/api/comunicacao', comunicacao);

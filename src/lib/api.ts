@@ -13,6 +13,8 @@ declare global {
       salvarTexto: (nome: string, conteudo: string) => Promise<{ caminho?: string; cancelado?: boolean }>;
       abrirPastaDados: () => Promise<void>;
       baixar: (url: string, corpo?: unknown) => Promise<RespostaPonte>;
+      /** Arquivo guardado na igreja: abre no programa padrão ou salva uma cópia. */
+      anexo: (id: number, acao: 'abrir' | 'salvar') => Promise<{ caminho?: string; aberto?: boolean; cancelado?: boolean; erro?: string }>;
       mostrarArquivo: (caminho: string) => Promise<void>;
       escolherPasta: (titulo?: string) => Promise<{ pasta?: string; cancelado?: boolean }>;
       importarPasta: (pasta: string) => Promise<RespostaPonte>;

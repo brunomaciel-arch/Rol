@@ -36,6 +36,30 @@ protocol.registerSchemesAsPrivileged([
 // Uma instância só: abrir o atalho de novo traz a janela existente para a frente.
 if (!app.requestSingleInstanceLock()) app.quit();
 
+// Anexos abertos para leitura: cópias numa pasta temporária, apagadas ao fechar a igreja, ao sair e
+// na abertura seguinte (o leitor de PDF pode ainda estar segurando o arquivo).
+const PREFIXO_TEMP = 'rol-doc-';
+let pastaTemp = null;
+function limparTemporarios(antigas = false) {
+  const pastas = pastaTemp ? [pastaTemp] : [];
+  if (antigas) {
+    try {
+      const raiz = app.getPath('temp');
+      for (const n of fs.readdirSync(raiz)) if (n.startsWith(PREFIXO_TEMP)) pastas.push(path.join(raiz, n));
+    } catch {
+      /* sem acesso à pasta temporária */
+    }
+  }
+  pastaTemp = null;
+  for (const p of pastas) {
+    try {
+      fs.rmSync(p, { recursive: true, force: true });
+    } catch {
+      /* em uso: some na próxima abertura do Rol */
+    }
+  }
+}
+
 let janela = null;
 let nucleo = null;
 
@@ -127,7 +151,9 @@ function deConfianca(evento) {
 function registrarIpc() {
   ipcMain.handle('api', async (evento, pedido) => {
     if (!deConfianca(evento)) return { status: 403, corpo: { erro: 'Origem não permitida.' } };
-    return nucleo.atender(pedido);
+    const r = await nucleo.atender(pedido);
+    if (/^\/sistema\/perfis\/(ativar|sair)/.test(String(pedido?.url)) && r.status < 400) limparTemporarios();
+    return r;
   });
 
   // Exportação: o arquivo é gerado no núcleo e gravado onde o usuário escolher.
@@ -175,6 +201,25 @@ function registrarIpc() {
     if (escolha.canceled || !escolha.filePath) return { status: 200, corpo: { cancelado: true } };
     fs.writeFileSync(escolha.filePath, r.binario);
     return { status: 200, corpo: { caminho: escolha.filePath } };
+  });
+
+  ipcMain.handle('anexo', async (evento, { id, acao } = {}) => {
+    if (!deConfianca(evento) || !Number.isInteger(id)) return { erro: 'Pedido inválido.' };
+    const r = await nucleo.atender({ metodo: 'GET', url: `/correspondencias/anexos/${id}/arquivo` });
+    if (r.status >= 400 || !r.binario) return { erro: r.corpo?.erro ?? 'Arquivo não encontrado.' };
+    const nome = path.basename(r.arquivo);
+    if (!/\.(pdf|jpg|png)$/.test(nome)) return { erro: 'Tipo de arquivo não permitido.' };
+    if (acao === 'salvar') {
+      const escolha = await dialog.showSaveDialog(janela, { title: 'Salvar cópia', defaultPath: path.join(app.getPath('documents'), nome) });
+      if (escolha.canceled || !escolha.filePath) return { cancelado: true };
+      fs.writeFileSync(escolha.filePath, r.binario);
+      return { caminho: escolha.filePath };
+    }
+    pastaTemp ??= fs.mkdtempSync(path.join(app.getPath('temp'), PREFIXO_TEMP));
+    const destino = path.join(fs.mkdtempSync(path.join(pastaTemp, 'a')), nome);
+    fs.writeFileSync(destino, r.binario, { mode: 0o600 });
+    const falha = await shell.openPath(destino);
+    return falha ? { erro: 'Nenhum programa abriu o arquivo. Use “Salvar cópia”.' } : { aberto: true };
   });
 
   ipcMain.handle('mostrar-arquivo', (evento, caminho) => {
@@ -460,6 +505,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(async () => {
+  limparTemporarios(true);
   montarMenu();
   try {
     servirInterface();
@@ -503,6 +549,7 @@ app.on('before-quit', (e) => {
     } catch (err) {
       anotarErro('Encerramento', err);
     }
+    limparTemporarios();
     app.quit();
   })();
 });

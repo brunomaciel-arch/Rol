@@ -62,6 +62,7 @@ export const AREAS_TELA: Record<string, string> = {
   governo: 'Oficiais e governo',
   atas: 'Atas do Conselho',
   documentos: 'Cartas e certidões',
+  oficios: 'Ofícios e documentos',
   'relatorio-anual': 'Relatório ao Presbitério',
   funcoes: 'Funções da igreja',
   pastoral: 'Área pastoral',
