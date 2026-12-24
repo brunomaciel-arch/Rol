@@ -141,7 +141,7 @@ export function NuvemIgreja() {
                     ? `Cada arquivo é enviado uma vez, já cifrado, e só é baixado em outro computador quando alguém o abre. Em uso: ${tamanhoBR(ig!.anexos.ocupado)} de ${tamanhoBR(ig!.anexos.limite)}.`
                     : 'Os arquivos ficam só no computador em que foram anexados. Os outros veem o registro do documento, mas não abrem o arquivo.'}
                 </p>
-                {ig!.anexos.ligados && ig!.anexos.semEspaco > 0 && <p className="mt-2 text-xs text-amber-300">{ig!.anexos.semEspaco === 1 ? '1 arquivo não coube na nuvem e ficou' : `${ig!.anexos.semEspaco} arquivos não couberam na nuvem e ficaram`} só no computador em que foi anexado.</p>}
+                {ig!.anexos.ligados && ig!.anexos.semEspaco > 0 && <p className="mt-2 text-xs text-amber-300">{ig!.anexos.semEspaco === 1 ? '1 arquivo não coube na nuvem e ficou só no computador em que foi anexado.' : `${ig!.anexos.semEspaco} arquivos não couberam na nuvem e ficaram só no computador em que foram anexados.`}</p>}
                 {ig!.anexos.erro && <p className="mt-2 text-xs text-amber-300">{ig!.anexos.erro}</p>}
                 {ig!.papel === 'dono' && (
                   <Botao tamanho="sm" className="mt-3" carregando={ocupado === 'anexos'} onClick={() => fazer('anexos', async () => {
