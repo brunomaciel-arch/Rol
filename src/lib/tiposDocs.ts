@@ -1,6 +1,21 @@
 // Tipos das cartas/certidões, atas e funções da igreja.
 
+/** Formato das atas de um livro (uniforme no livro — Regulamento de Atas, art. 6º §7º, II). */
+export interface FormatoAta {
+  redacao: 'corrida' | 'secoes';
+  destaques: boolean;
+  linhas: boolean;
+  fonte: 'times' | 'arial';
+  assinatura: 'bloco' | 'linha';
+  resolucoes: 'assunto' | 'final';
+}
+export const FORMATO_CLASSICO: FormatoAta = { redacao: 'corrida', destaques: false, linhas: false, fonte: 'times', assinatura: 'bloco', resolucoes: 'assunto' };
+export const FORMATO_CONCILIO: FormatoAta = { redacao: 'secoes', destaques: true, linhas: true, fonte: 'arial', assinatura: 'linha', resolucoes: 'assunto' };
+
 export interface Livro {
+  formato: FormatoAta;
+  /** Atas e autos já lavrados neste livro. */
+  lavradas: number;
   id: number;
   tipo: 'conselho' | 'disciplinar';
   numero: number;
@@ -34,7 +49,11 @@ export interface Presenca {
 }
 
 export interface ItemAta {
-  secao: 'internos' | 'externos';
+  /** 'expediente': documento recebido (Doc. nº …). */
+  secao: 'expediente' | 'internos' | 'externos';
+  /** Expediente: de quem veio o documento. */
+  origem?: string;
+  votacao?: { modo: '' | 'unanime' | 'maioria' | 'votos'; favor?: number; contra?: number; abstencao?: number };
   titulo: string;
   /** Assunto tratado: o que foi apresentado e discutido. */
   texto: string;
@@ -50,6 +69,10 @@ export interface DadosAta {
   quorum?: boolean;
   oracao_inicial?: string;
   devocional?: string;
+  /** Reunião por videoconferência: nome da plataforma. */
+  plataforma?: string;
+  /** Visitantes e convidados cuja presença se registra. */
+  visitantes?: string;
   ata_anterior?: { situacao: 'aprovada' | 'aprovada_emendas' | 'adiada' | 'primeira'; numero?: number; observacao?: string };
   itens?: ItemAta[];
   oracao_final?: string;
@@ -76,6 +99,7 @@ export interface Ata {
   folhas: number | null;
   lavrada_em: string | null;
   aprovada_em: string | null;
+  formato: FormatoAta;
   livro: Livro;
   movimentacoes: { id: number; tipo: string; data: string; nome: string; rotulo: string }[];
   referencia: { id: number; numero: number; data: string } | null;

@@ -14,7 +14,9 @@ import { composicaoConselho, nomeComTitulo, comTitulo } from '../servicos.js';
 import { TIPOS } from '../regras/catalogo.js';
 import { eventosValidos } from '../regras/situacao.js';
 import { hojeISO, ehDataValida, somarMeses } from '../regras/datas.js';
-import { renderizar, dataExtenso, dataLonga, horaExtenso, lista, dataBR } from '../modelos.js';
+import { renderizar, dataExtenso, dataLonga, horaExtenso, horaPorExtenso, diaPorExtenso, lista, dataBR } from '../modelos.js';
+import { lerFormato, semDestaques } from '../regras/formato-ata.js';
+import { conferirAta } from '../regras/conferencia-ata.js';
 import { modeloPara } from './documentos.js';
 
 export const atas = Router();
@@ -51,6 +53,8 @@ function resumoLivro(l) {
   const contagem = db().prepare("SELECT COUNT(*) total, SUM(status = 'rascunho') rascunhos FROM atas WHERE livro_id = ?").get(l.id);
   return {
     ...l,
+    formato: lerFormato(l.formato),
+    lavradas: db().prepare("SELECT COUNT(*) n FROM atas WHERE livro_id = ? AND status = 'lavrada'").get(l.id).n,
     rotulo: `${ROTULO_LIVRO[l.tipo]} nº ${l.numero}`,
     folhasUsadas: usadas,
     proximaFolha: l.folha_inicial + usadas,
@@ -86,11 +90,20 @@ atas.post('/livros', (req, res) => {
       c.prepare('INSERT INTO meta (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(`atas_proximo_${tipo}`, String(Number(req.body.primeira_ata)));
     }
     return Number(
-      c.prepare('INSERT INTO livros_atas (tipo, numero, abertura, folhas, presidente, local) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(tipo, numero, abertura, folhas, presidente, String(req.body.local || '').trim() || null).lastInsertRowid,
+      c.prepare('INSERT INTO livros_atas (tipo, numero, abertura, folhas, presidente, local, formato) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(tipo, numero, abertura, folhas, presidente, String(req.body.local || '').trim() || null, JSON.stringify(lerFormato(req.body.formato))).lastInsertRowid,
     );
   });
   res.status(201).json({ id: r });
+});
+
+/** Formato das próximas atas do livro. As lavradas conservam o seu. */
+atas.put('/livros/:id/formato', (req, res) => {
+  const l = livro(req.params.id);
+  if (l.encerramento) throw erro(409, 'Livro já encerrado.');
+  const formato = lerFormato({ ...lerFormato(l.formato), ...req.body });
+  db().prepare('UPDATE livros_atas SET formato = ? WHERE id = ?').run(JSON.stringify(formato), l.id);
+  res.json(formato);
 });
 
 atas.post('/livros/:id/encerrar', (req, res) => {
@@ -194,7 +207,7 @@ function sugestoes(tipoLivro, desde, ate) {
       ]
         .map(([t, s, p]) => (conta(t) ? `${conta(t)} ${conta(t) === 1 ? s : p}` : null))
         .filter(Boolean);
-      if (extras.length) partes.push(`registraram-se ${lista(extras)}`);
+      if (extras.length) partes.push(`${extras.length === 1 && extras[0].startsWith('1 ') ? 'registrou-se' : 'registraram-se'} ${lista(extras)}`);
       relatorio = partes.length ? `O pastor apresentou o relatório dos atos pastorais do período (CI art. 36, parágrafo único), informando que ${partes.join('; ')}.` : null;
     }
   }
@@ -235,7 +248,7 @@ function completa(a) {
     .map((m) => ({ ...m, rotulo: TIPOS[m.tipo]?.rotulo }));
   const ref = a.ata_ref_id ? db().prepare('SELECT id, numero, data FROM atas WHERE id = ?').get(a.ata_ref_id) : null;
   const autos = db().prepare("SELECT id, data, status, folha_inicial FROM atas WHERE ata_ref_id = ? ORDER BY id").all(a.id);
-  return { ...a, dados: json(a.dados, {}), notas: json(a.notas, []), livro: resumoLivro(l), movimentacoes: movs, referencia: ref, autos };
+  return { ...a, formato: lerFormato(a.status === 'lavrada' ? a.formato : l.formato), dados: json(a.dados, {}), notas: json(a.notas, []), livro: resumoLivro(l), movimentacoes: movs, referencia: ref, autos };
 }
 
 atas.get('/', (req, res) => {
@@ -359,17 +372,63 @@ function fraseLocal(local) {
   return `${fem ? 'na' : 'no'} ${t}`;
 }
 
+/** Várias linhas na caixa de resoluções viram uma enumeração: "a) …; b) …; e c) …". */
+function enumerar(texto, marca = (k) => `${String.fromCharCode(97 + k)})`) {
+  const linhas = String(texto || '')
+    .split(/\n+/)
+    .map((l) => l.trim().replace(/^(?:[-–•]|\d{1,2}[).]|[a-z]\))\s+/i, '').replace(/[.;,]+$/, ''))
+    .filter(Boolean);
+  if (linhas.length < 2 || linhas.length > 26) return linhas.join(' ');
+  return linhas.map((l, k) => `${k === linhas.length - 1 ? 'e ' : ''}${marca(k)} ${l}`).join('; ');
+}
+
+const MASC = /^(rev|presb|pb|pr|diác|diac|sr|irmão|presbitério|conselho|sínodo|supremo|departamento|ministério|tesoureiro|secretário)(?![\p{L}])/iu;
+const FEM = /^(irmã|sra|srta|profa|sociedade|junta|igreja|congregação|comissão|secretaria|tesouraria|união|escola|diretoria|mesa|saf|ump|upa|ucp|uph|ip)(?![\p{L}])/iu;
+/** "pelo Rev. …", "pela irmã …", "por Fulano". */
+const porQuem = (n) => (!n ? 'por ____' : `${MASC.test(n) ? 'pelo' : FEM.test(n) ? 'pela' : 'por'} ${n}`);
+/** "oriundo da Junta Diaconal", "do Presbitério", "de Fulano" — respeita a preposição digitada. */
+const deQuem = (n) => (/^d[aeo]s?\s/i.test(n) ? n : `${MASC.test(n) ? 'do' : FEM.test(n) ? 'da' : 'de'} ${n}`);
+
+/** "por unanimidade", "por maioria", "por 4 votos a favor, 1 contra e 1 abstenção". */
+function fraseVotacao(v) {
+  if (v?.modo === 'unanime') return 'por unanimidade';
+  if (v?.modo === 'maioria') return 'por maioria';
+  if (v?.modo !== 'votos') return '';
+  const [f, c, a] = [v.favor, v.contra, v.abstencao].map((n) => Math.max(0, Number(n) || 0));
+  return `por ${lista([`${f} ${f === 1 ? 'voto' : 'votos'} a favor`, c && `${c} contra`, a && `${a} ${a === 1 ? 'abstenção' : 'abstenções'}`])}`;
+}
+
+/** Presenças em itens, para a redação com seções. */
+function presencasSecoes(d) {
+  const pres = (d.presentes || []).filter((p) => p.presente !== false);
+  const de = (f) => pres.filter((p) => p.funcao === f);
+  const grupo = (l, um, varios, nome) => l.length && `_${l.length > 1 ? varios : um}_: ${l.map(nome).join('; ')}`;
+  const ausentes = (d.ausentes || []).filter((x) => x.nome);
+  const tituloDe = (nome) => ((d.presentes || []).some((p) => p.funcao === 'presbitero' && p.nome === nome) ? comTitulo('Presb.', nome) : nome);
+  return (
+    [
+      grupo(de('pastor'), 'Pastor presente', 'Pastores presentes', (p) => comTitulo('Rev.', p.nome)),
+      grupo(de('presbitero'), 'Presbítero presente', 'Presbíteros presentes', (p) => comTitulo('Presb.', p.nome)),
+      grupo(pres.filter((p) => !['pastor', 'presbitero'].includes(p.funcao)), 'Presente', 'Presentes', (p) => p.nome),
+      grupo(ausentes, 'Ausente', 'Ausentes', (x) => `${tituloDe(x.nome)}${x.justificativa ? ` (${x.justificativa})` : ''}`),
+    ]
+      .filter(Boolean)
+      .join('. ') || '____'
+  ) + '.';
+}
+
 /** Gera o texto da ata a partir dos dados estruturados e do modelo. */
 export function gerarTexto(a, dados, modeloId = null) {
   const d = dados ?? json(a.dados, {});
   const ig = db().prepare('SELECT nome, cidade FROM igreja WHERE id = 1').get();
-  const l = livro(a.livro_id);
+  const f = lerFormato(livro(a.livro_id).formato);
+  const acabar = (x) => (f.destaques ? x : { ...x, texto: semDestaques(x.texto) });
   if (a.tipo === 'auto') {
     const ref = a.ata_ref_id ? db().prepare('SELECT numero, data FROM atas WHERE id = ?').get(a.ata_ref_id) : null;
     const corpo = modeloPara('ata', 'auto_correcao', modeloId).corpo;
     const notasMap = { inicio: `Auto de ${String(d.tipo_auto || 'correção').toLowerCase()} da ata nº ${ref?.numero ?? '__'} – ${dataBR(a.data)}` };
     const comNota = corpo.includes('{{^inicio}}') ? corpo : corpo.replace(/^([^.]*)\./, '$1{{^inicio}}.');
-    return renderizar(comNota.includes('{{^inicio}}') ? comNota : `{{^inicio}}${comNota}`, {
+    return acabar(renderizar(comNota.includes('{{^inicio}}') ? comNota : `{{^inicio}}${comNota}`, {
       tipo_auto: String(d.tipo_auto || 'CORREÇÃO').toUpperCase(),
       numero_ref: String(ref?.numero ?? '____'),
       data_ref: ref ? dataLonga(ref.data) : '____',
@@ -377,7 +436,7 @@ export function gerarTexto(a, dados, modeloId = null) {
       secretario: d.secretario?.nome || '____',
       secretario_funcao: funcaoSecretario(d),
       igreja: ig.nome,
-    }, notasMap);
+    }, notasMap));
   }
   const numero = a.numero;
   const ausentes = (d.ausentes || []).filter((x) => x.nome);
@@ -393,30 +452,57 @@ export function gerarTexto(a, dados, modeloId = null) {
     inicio: `Ata nº ${numero} – ${dataBR(a.data)} – início às ${horaExtenso(a.hora_inicio)}`,
     presencas: 'Membros presentes e ausentes',
     ata_anterior: 'Leitura e aprovação da ata anterior',
+    local: d.plataforma?.trim() ? 'Reunião por videoconferência' : `Local: ${String(a.local || 'templo da igreja').trim().replace(/^(n[oa]s?|em)\s+/i, '')}`,
     encerramento: `Ata nº ${numero} – ${dataBR(a.data)} – término às ${horaExtenso(a.hora_fim)}`,
   };
   const itens = (d.itens || []).filter((i) => (i.titulo || '').trim() || (i.texto || '').trim() || (i.resolucao || '').trim());
   // Cada assunto: o que foi tratado e, em seguida, o que o Conselho resolveu (Regulamento de Atas, art. 10, VIII).
+  const secoes = f.redacao === 'secoes';
+  const aoFinal = f.resolucoes === 'final';
+  const forte = (t) => `**${t}**`;
   const frase = (t) => String(t || '').trim().replace(/\s*\n+\s*/g, ' ').replace(/[.;:,]?$/, '.');
   const corpoItem = (i) => {
     const tratado = (i.texto || '').trim();
-    const resolucao = (i.resolucao || '').trim();
-    return [tratado && frase(tratado), resolucao && `Resolução: ${frase(resolucao)}`].filter(Boolean).join(' ') || '____.';
+    const resolucao = enumerar(i.resolucao);
+    const voto = fraseVotacao(i.votacao);
+    // "O Conselho resolve:" só combina com verbo no infinitivo (Aprovar…, Nomear…).
+    const infinitivo = /^(?:a\) )?\p{L}+[aeiô]r(?:-\p{L}+)?(?!\p{L})/iu.test(resolucao);
+    const rotulo = secoes && infinitivo ? `O Conselho resolve${voto ? `, ${voto}` : ''}:` : `Resolução${voto ? ` (${voto})` : ''}:`;
+    return [tratado && frase(tratado), !aoFinal && resolucao && `${rotulo} ${frase(resolucao)}`].filter(Boolean).join(' ') || (aoFinal && resolucao ? 'Assunto apresentado e discutido.' : '____.');
   };
   let k = 0;
+  let nDoc = 0;
   const secao = (s, titulo) => {
     const lst = itens.filter((i) => (i.secao || 'internos') === s);
     if (!lst.length) return '';
-    return `${titulo}: ${lst
+    const cabeca = titulo ? `${forte(`${titulo}:`)} ` : '';
+    return cabeca + lst
       .map((i) => {
         k++;
-        notasMap[`item${k}`] = (i.titulo || 'Assunto').trim();
-        return `${k}) ${(i.titulo || '').trim().toUpperCase()}{{^item${k}}}: ${corpoItem(i)}`;
+        const nome = (i.titulo || 'Assunto').trim();
+        if (s === 'expediente') {
+          nDoc++;
+          notasMap[`item${k}`] = `Doc. nº ${nDoc} – ${nome}`;
+          const origem = (i.origem || '').trim();
+          return `${forte(`Doc. nº ${nDoc} – ${nome}`)}${origem ? `, oriundo ${deQuem(origem)}` : ''}:{{^item${k}}} ${corpoItem(i)}`;
+        }
+        notasMap[`item${k}`] = nome;
+        return `${k - nDoc}) ${forte((i.titulo || '').trim().toUpperCase())}{{^item${k}}}: ${corpoItem(i)}`;
       })
-      .join(' ')}`;
+      .join(' ');
   };
-  const itensTexto = [secao('internos', 'ASSUNTOS INTERNOS'), secao('externos', 'ASSUNTOS EXTERNOS')].filter(Boolean).join(' ');
-  const corpo = modeloPara('ata', 'ata_conselho', modeloId).corpo.replace('{{itens}}', itensTexto || 'Não houve outros assuntos.');
+  // Resoluções reunidas ao final: cada uma diz a que assunto se refere.
+  const resolvidos = aoFinal ? itens.filter((i) => (i.resolucao || '').trim()) : [];
+  if (resolvidos.length) notasMap.resolucoes = 'Resoluções';
+  const semPonto = (t) => t.replace(/[.;:,]+$/, '');
+  const resolucoes = resolvidos.length
+    ? `${forte('RESOLUÇÕES:')}{{^resolucoes}} O Conselho resolve: ${resolvidos
+        .map((i, n) => `${n === resolvidos.length - 1 && n ? 'e ' : ''}${n + 1}) quanto a “${(i.titulo || 'assunto').trim()}”${fraseVotacao(i.votacao) ? `, ${fraseVotacao(i.votacao)}` : ''}: ${semPonto(enumerar(i.resolucao))}`)
+        .join('; ')}.`
+    : '';
+  const itensTexto = [secao('expediente', 'EXPEDIENTE'), secao('internos', 'ASSUNTOS INTERNOS'), secao('externos', 'ASSUNTOS EXTERNOS'), resolucoes].filter(Boolean).join(' ');
+  // Função no replace: o texto digitado pode conter "$&" e semelhantes.
+  const corpo = modeloPara('ata', secoes ? 'ata_conselho_secoes' : 'ata_conselho', modeloId).corpo.replace('{{itens}}', () => itensTexto || 'Não houve outros assuntos.');
 
   const presentes = (d.presentes || []).filter((p) => p.presente !== false);
   const nPastores = presentes.filter((p) => p.funcao === 'pastor').length;
@@ -431,10 +517,20 @@ export function gerarTexto(a, dados, modeloId = null) {
     data_extenso: dataExtenso(a.data),
     hora_inicio: horaExtenso(a.hora_inicio),
     hora_fim: horaExtenso(a.hora_fim),
-    local_frase: fraseLocal(a.local),
+    local_frase: d.plataforma?.trim() ? `por videoconferência, na plataforma ${d.plataforma.trim()}` : fraseLocal(a.local),
     presidente: d.presidente?.nome || '____',
     presentes: nomesPresentes(d),
-    ausentes_frase: ausentesFrase,
+    ausentes_frase: ausentesFrase + (d.visitantes?.trim() ? `. Registra-se também a presença de ${semPonto(d.visitantes.trim())}` : ''),
+    igreja_maiusculas: ig.nome.toUpperCase(),
+    tipo_reuniao_maiusculas: a.tipo === 'extraordinaria' ? 'EXTRAORDINÁRIA' : 'ORDINÁRIA',
+    as_hora_inicio: a.hora_inicio ? `${Number(a.hora_inicio.slice(0, 2)) < 2 ? 'À' : 'Às'} ${horaPorExtenso(a.hora_inicio)} (${horaExtenso(a.hora_inicio)})` : 'Às ____',
+    hora_fim_extenso: a.hora_fim ? `${horaPorExtenso(a.hora_fim)} (${horaExtenso(a.hora_fim)})` : '____',
+    dia_extenso: diaPorExtenso(a.data),
+    secretario_cargo: { presidente_secretario: 'Presidente-Secretário', ad_hoc: 'Secretário *ad hoc*' }[d.secretario?.modo] ?? 'Secretário',
+    presencas_secoes: presencasSecoes(d) + (d.visitantes?.trim() ? ` Registra-se a presença de ${semPonto(d.visitantes.trim())}.` : ''),
+    quorum_secoes: d.quorum === false ? 'O presidente declara aberta a reunião.' : `Havendo quórum, com ${nPastores + nPresb} ${nPastores + nPresb === 1 ? 'membro' : 'membros'} do Conselho (EST art. 32), o presidente declara aberta a reunião.`,
+    devocional_secoes: `${d.devocional?.trim() ? `Procede-se ao exercício devocional, ${semPonto(d.devocional.trim())}, e à oração inicial` : 'Procede-se à oração inicial'}, feita ${porQuem(d.oracao_inicial)}.`,
+    oracao_final_por: porQuem(d.oracao_final),
     quorum_frase: d.quorum === false ? '' : `Verificada a existência de quórum, com ${nPastores + nPresb} ${nPastores + nPresb === 1 ? 'membro' : 'membros'} do Conselho presentes (EST art. 32),`,
     oracao_inicial: d.oracao_inicial || '____',
     devocional_frase: d.devocional ? `, ${d.devocional.trim().replace(/\.$/, '')}` : '',
@@ -446,7 +542,7 @@ export function gerarTexto(a, dados, modeloId = null) {
   // "Verificada a existência de quórum, …, o presidente abriu" — ajusta a frase seguinte.
   const r = renderizar(corpo.replace('{{quorum_frase}} O presidente abriu', '{{quorum_frase}} o presidente abriu'), vars, notasMap);
   if (d.quorum === false) r.texto = r.texto.replace(/\s+o presidente abriu/, ' O presidente abriu');
-  return r;
+  return acabar(r);
 }
 
 function funcaoSecretario(d) {
@@ -458,6 +554,23 @@ atas.post('/:id/gerar', (req, res) => {
   if (a.status === 'lavrada') throw erro(409, 'Ata lavrada não pode ser alterada.');
   const base = { ...a, ...validarCampos({ ...a, ...req.body, dados: req.body.dados ?? json(a.dados, {}) }, true) };
   res.json(gerarTexto(base, req.body.dados ?? json(a.dados, {}), req.body.modelo_id));
+});
+
+/** Conferência antes de lavrar (extenso × algarismos, notas, presenças, votos). Só avisa. */
+atas.post('/:id/conferir', (req, res) => {
+  const a = ata(req.params.id);
+  const b = req.body ?? {};
+  res.json({
+    avisos: conferirAta({
+      tipo: a.tipo,
+      texto: b.texto ?? a.texto,
+      notas: Array.isArray(b.notas) ? b.notas.map(String) : json(a.notas, []),
+      dados: b.dados ?? json(a.dados, {}),
+      data: b.data ?? a.data,
+      hora_inicio: b.hora_inicio ?? a.hora_inicio,
+      hora_fim: b.hora_fim ?? a.hora_fim,
+    }),
+  });
 });
 
 /**
@@ -476,8 +589,8 @@ atas.post('/:id/lavrar', (req, res) => {
   const usadas = folhasUsadas(l.id);
   if (usadas + folhas > l.folhas) throw erro(409, `O livro tem ${l.folhas - usadas} folha(s) livre(s) e esta ata ocupa ${folhas}. Encerre o livro e abra outro (art. 8º §2º: a última ata deve caber inteira no livro).`);
   transacao((c) => {
-    c.prepare(`UPDATE atas SET status = 'lavrada', lavrada_em = strftime('%Y-%m-%dT%H:%M:%SZ','now'), folha_inicial = ?, folhas = ? WHERE id = ?`)
-      .run(l.folha_inicial + usadas, folhas, a.id);
+    c.prepare(`UPDATE atas SET status = 'lavrada', lavrada_em = strftime('%Y-%m-%dT%H:%M:%SZ','now'), folha_inicial = ?, folhas = ?, formato = ? WHERE id = ?`)
+      .run(l.folha_inicial + usadas, folhas, JSON.stringify(lerFormato(l.formato)), a.id);
     // A ata anterior foi lida e aprovada nesta reunião.
     const d = json(a.dados, {});
     if (a.tipo !== 'auto' && ['aprovada', 'aprovada_emendas'].includes(d.ata_anterior?.situacao)) {

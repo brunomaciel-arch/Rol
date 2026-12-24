@@ -213,6 +213,40 @@
   border-top: 1px solid #000;
   margin-bottom: 1.5mm;
 }
+.papel-arial {
+  font-family: Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif;
+}
+.papel-ata b {
+  font-weight: 700;
+}
+/* Assinatura na linha do texto, com hífens até o fim da página. */
+.ata-texto.ata-preenche {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ata-completa,
+.ata-assina {
+  white-space: nowrap;
+}
+.ata-traco-assina {
+  display: inline-block;
+  width: 46mm;
+  height: 0;
+  border-bottom: 1px solid #000;
+  vertical-align: baseline;
+}
+.ata-tracos {
+  word-break: break-all;
+}
+/* Números das linhas, na margem esquerda. */
+.ata-numero-linha {
+  position: absolute;
+  left: 17mm;
+  width: 8mm;
+  text-align: right;
+  font-size: 9pt;
+}
 .folha-numero {
   position: absolute;
   top: 16mm;

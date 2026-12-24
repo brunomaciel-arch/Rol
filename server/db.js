@@ -27,7 +27,7 @@ export const DIR_PERFIS = path.join(DIR_DADOS, 'perfis');
 export const DIR_BACKUPS = path.join(DIR_DADOS, 'backups');
 const ARQ_ULTIMO = path.join(DIR_DADOS, 'perfil-ativo.txt');
 const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-export const VERSAO_ESQUEMA = 5;
+export const VERSAO_ESQUEMA = 6;
 export const EXT = '.sipb';
 
 let conexao = null;
@@ -121,6 +121,11 @@ function migrar(c) {
   for (const col of ['complemento', 'bairro', 'cep', 'telefone', 'email', 'cnpj', 'site', 'data_organizacao']) {
     if (!igreja.has(col)) c.exec(`ALTER TABLE igreja ADD COLUMN ${col} TEXT`);
   }
+  // v1.4: formato das atas, por livro (a ata lavrada guarda o seu).
+  if (!colunas('livros_atas').has('formato')) c.exec('ALTER TABLE livros_atas ADD COLUMN formato TEXT');
+  if (!colunas('atas').has('formato')) c.exec('ALTER TABLE atas ADD COLUMN formato TEXT');
+  c.exec(`CREATE TRIGGER IF NOT EXISTS trg_ata_formato_imutavel BEFORE UPDATE OF formato ON atas WHEN OLD.status = 'lavrada'
+          BEGIN SELECT RAISE(ABORT, 'Ata lavrada não pode ser alterada: registre um auto de correção, emenda ou acréscimo.'); END;`);
   // Índices da família (a ficha busca filhos por pai_id/mae_id).
   c.exec(`CREATE INDEX IF NOT EXISTS ix_pessoas_pai ON pessoas(pai_id);
           CREATE INDEX IF NOT EXISTS ix_pessoas_mae ON pessoas(mae_id);

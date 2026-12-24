@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, BookPlus, FilePlus2, Lock, Printer, ScrollText, BookX } from 'lucide-react';
+import { BookOpen, BookPlus, FilePlus2, Lock, Printer, ScrollText, BookX, Type } from 'lucide-react';
 import { api, ApiErro } from '../lib/api';
 import { useDados, useToast } from '../lib/contexto';
 import { dataBR, hoje } from '../lib/formato';
-import type { AtaResumo, ContextoAta, DadosAta, Livro } from '../lib/tiposDocs';
+import { FORMATO_CONCILIO, type AtaResumo, type ContextoAta, type DadosAta, type FormatoAta, type Livro } from '../lib/tiposDocs';
+import { FormatoLivro } from '../components/FormatoLivro';
 import { EditorModelos } from '../components/EditorModelos';
 import { Abas, Barra, Botao, Cabecalho, Campo, Cartao, Carregando, Dialogo, Entrada, FalhaCarga, Selecao, Selo, Vazio } from '../components/ui';
 
@@ -115,6 +116,7 @@ function ListaLivros({ livros, aoAbrir, aoMudar }: { livros: Livros | null; aoAb
   const toast = useToast();
   const [encerrar, setEncerrar] = useState<Livro | null>(null);
   const [data, setData] = useState(hoje());
+  const [formatar, setFormatar] = useState<Livro | null>(null);
   if (!livros) return <Carregando />;
   const confirmar = async () => {
     try {
@@ -146,6 +148,7 @@ function ListaLivros({ livros, aoAbrir, aoMudar }: { livros: Livros | null; aoAb
                 <Botao tamanho="sm" onClick={() => nav(`/imprimir/termo/${l.id}/abertura`)}><Printer className="size-3.5" /> Termo de abertura</Botao>
                 {l.encerramento && <Botao tamanho="sm" onClick={() => nav(`/imprimir/termo/${l.id}/encerramento`)}><Printer className="size-3.5" /> Termo de encerramento</Botao>}
                 <Botao tamanho="sm" onClick={() => nav(`/imprimir/livro/${l.id}`)}><BookOpen className="size-3.5" /> Livro completo</Botao>
+                {l.aberto && <Botao tamanho="sm" onClick={() => setFormatar(l)}><Type className="size-3.5" /> Formato das atas</Botao>}
                 {l.aberto && <Botao tamanho="sm" variante="fantasma" onClick={() => { setData(hoje()); setEncerrar(l); }}><BookX className="size-3.5" /> Encerrar…</Botao>}
               </div>
             </div>
@@ -162,7 +165,42 @@ function ListaLivros({ livros, aoAbrir, aoMudar }: { livros: Livros | null; aoAb
         <p className="mb-4 text-sm text-chumbo-300">Depois de encerrado, nenhuma ata entra neste livro; a próxima vai para um livro novo, que continua a numeração das atas. Imprima e assine o termo de encerramento (art. 3º §2º).</p>
         <Campo rotulo="Data do encerramento"><Entrada type="date" max={hoje()} value={data} onChange={(e) => setData(e.target.value)} /></Campo>
       </Dialogo>
+      {formatar && <DialogoFormato livro={formatar} aoFechar={() => setFormatar(null)} aoSalvar={() => { setFormatar(null); aoMudar(); }} />}
     </div>
+  );
+}
+
+function DialogoFormato({ livro, aoFechar, aoSalvar }: { livro: Livro; aoFechar: () => void; aoSalvar: () => void }) {
+  const toast = useToast();
+  const [f, setF] = useState<FormatoAta>(livro.formato);
+  const [salvando, setSalvando] = useState(false);
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      await api.put(`/atas/livros/${livro.id}/formato`, f);
+      toast('ok', 'Formato salvo. Nos rascunhos, gere o texto de novo para aplicar a redação.');
+      aoSalvar();
+    } catch (e) {
+      toast('erro', (e as ApiErro).message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+  return (
+    <Dialogo
+      aberto
+      aoFechar={aoFechar}
+      titulo="Formato das atas"
+      subtitulo={livro.rotulo}
+      rodape={<><Botao variante="fantasma" onClick={aoFechar}>Cancelar</Botao><Botao variante="primario" carregando={salvando} onClick={salvar}>Salvar formato</Botao></>}
+    >
+      {livro.lavradas > 0 && (
+        <p className="mb-4 rounded-md border border-amber-800/50 bg-amber-950/25 p-2.5 text-xs text-amber-100">
+          Este livro já tem {livro.lavradas} registro(s) lavrado(s), que não mudam. O Regulamento pede formatação uniforme em todo o livro (art. 6º §7º, II): o melhor momento para trocar o formato é ao abrir o próximo livro.
+        </p>
+      )}
+      <FormatoLivro valor={f} aoMudar={setF} />
+    </Dialogo>
   );
 }
 
@@ -171,10 +209,11 @@ function AbrirLivro({ tipo, livros, aoFechar, aoAbrir }: { tipo: 'conselho' | 'd
   const anteriores = livros?.livros.filter((l) => l.tipo === tipo) ?? [];
   const [f, setF] = useState({ numero: '', abertura: hoje(), folhas: '100', primeira_ata: '', local: '' });
   const [salvando, setSalvando] = useState(false);
+  const [formato, setFormato] = useState<FormatoAta>(FORMATO_CONCILIO);
   const abrir = async () => {
     setSalvando(true);
     try {
-      await api.post('/atas/livros', { tipo, ...f, numero: f.numero || undefined, primeira_ata: f.primeira_ata || undefined });
+      await api.post('/atas/livros', { tipo, ...f, formato, numero: f.numero || undefined, primeira_ata: f.primeira_ata || undefined });
       toast('ok', 'Livro aberto. Imprima e assine o termo de abertura.');
       setF({ numero: '', abertura: hoje(), folhas: '100', primeira_ata: '', local: '' });
       aoAbrir();
@@ -210,6 +249,8 @@ function AbrirLivro({ tipo, livros, aoFechar, aoAbrir }: { tipo: 'conselho' | 'd
         )}
         <Campo rotulo="Local habitual das reuniões" className="col-span-2"><Entrada value={f.local} onChange={(e) => setF({ ...f, local: e.target.value })} placeholder="na sala do Conselho, no templo da igreja…" /></Campo>
       </div>
+      <p className="mt-6 mb-3 text-sm font-medium text-chumbo-200">Formato das atas</p>
+      <FormatoLivro valor={formato} aoMudar={setFormato} />
     </Dialogo>
   );
 }

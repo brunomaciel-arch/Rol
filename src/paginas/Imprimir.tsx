@@ -1,14 +1,14 @@
 // Páginas de impressão / PDF: cartas e certidões, atas, termos e o livro de atas inteiro.
 // Ficam fora do layout do aplicativo: só o papel, com uma barra de ações que não sai na impressão.
 
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Printer, FileDown, Loader2 } from 'lucide-react';
 import { api, ApiErro, ponte } from '../lib/api';
 import { useToast } from '../lib/contexto';
 import { dataExtenso } from '../lib/formato';
-import { paginar } from '../lib/paginar';
-import type { Ata, Documento, Livro } from '../lib/tiposDocs';
+import { classePapel, paginar } from '../lib/paginar';
+import type { Ata, Documento, FormatoAta, Livro } from '../lib/tiposDocs';
 import { Botao } from '../components/ui';
 
 /** Margens próprias para o papel (o resto do aplicativo usa outras ao imprimir listas). */
@@ -22,17 +22,51 @@ function usePagina(margem: string, paisagem: boolean) {
 }
 
 /** Ajusta as linhas de hífens para um número inteiro de linhas (sem linha cortada ao meio). */
-function useHifensInteiros(dep: unknown) {
-  useLayoutEffect(() => {
-    document.querySelectorAll<HTMLDivElement>('.ata-hifens').forEach((el) => {
-      el.style.flex = '1 1 0';
-      el.style.height = '';
-      const lh = parseFloat(getComputedStyle(el).lineHeight) || 18;
-      const h = el.clientHeight;
-      el.style.flex = 'none';
-      el.style.height = `${Math.max(0, Math.floor(h / lh) * lh)}px`;
+function inteirarHifens(raiz: HTMLElement) {
+  // Se as assinaturas passaram para a linha seguinte, completa com hífens a linha em que o texto acabou.
+  raiz.querySelectorAll<HTMLElement>('.ata-completa').forEach((el) => {
+    const bloco = el.parentElement!;
+    const assina = bloco.querySelector<HTMLElement>('.ata-assina');
+    bloco.style.textAlign = 'left';
+    el.textContent = '-'.repeat(10);
+    const traco = el.getBoundingClientRect().width / 10;
+    el.textContent = '';
+    const fim = el.getBoundingClientRect();
+    const livre = bloco.getBoundingClientRect().right - fim.right;
+    if (assina && traco > 0 && assina.getBoundingClientRect().top > fim.top + 8) el.textContent = '-'.repeat(Math.max(0, Math.floor(livre / traco)));
+    bloco.style.textAlign = '';
+  });
+  raiz.querySelectorAll<HTMLDivElement>('.ata-hifens, .ata-preenche').forEach((el) => {
+    el.style.flex = '1 1 0';
+    el.style.height = '';
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 18;
+    const h = el.clientHeight;
+    el.style.flex = 'none';
+    el.style.height = `${Math.max(0, Math.floor((h + 0.5) / lh) * lh)}px`;
+  });
+}
+
+/** Numera as linhas de cada folha a partir de 1 (texto e hífens; as notas de rodapé não contam). */
+function numerarLinhas(raiz: HTMLElement) {
+  raiz.querySelectorAll('.ata-numero-linha').forEach((n) => n.remove());
+  raiz.querySelectorAll<HTMLElement>('.folha-ata[data-linhas]').forEach((folha) => {
+    const topo = folha.getBoundingClientRect().top;
+    let n = 0;
+    folha.querySelectorAll<HTMLElement>('.ata-texto, .ata-hifens').forEach((bloco) => {
+      const lh = parseFloat(getComputedStyle(bloco).lineHeight);
+      const inicio = bloco.getBoundingClientRect().top - topo;
+      const linhas = Math.round(bloco.getBoundingClientRect().height / lh);
+      for (let k = 0; k < linhas; k++) {
+        const el = document.createElement('span');
+        el.className = 'ata-numero-linha';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.top = `${inicio + k * lh}px`;
+        el.style.lineHeight = `${lh}px`;
+        el.textContent = String(++n);
+        folha.appendChild(el);
+      }
     });
-  }, [dep]);
+  });
 }
 
 export function Moldura({ titulo, nomeArquivo, children, pronto, aviso, margem = '0', paisagem = false }: { titulo: string; nomeArquivo: string; children: ReactNode; pronto: boolean; aviso?: string | null; margem?: string; paisagem?: boolean }) {
@@ -143,6 +177,7 @@ export function assinaturasDe(a: Pick<Ata, "tipo" | "dados">) {
 
 interface Folha {
   html: string;
+  formato?: FormatoAta;
   numero: number | null;
   marca?: string;
   /** Ata lavrada que hoje ocupa número de folhas diferente do registrado. */
@@ -150,25 +185,33 @@ interface Folha {
 }
 
 function folhasDaAta(a: Ata, inicioRascunho: number): Folha[] {
-  const paginas = paginar(a.texto || '', a.notas || [], { assinaturas: assinaturasDe(a) });
+  const paginas = paginar(a.texto || '', a.notas || [], { assinaturas: assinaturasDe(a), formato: a.formato });
   const inicio = a.status === 'lavrada' && a.folha_inicial ? a.folha_inicial : inicioRascunho;
   const diverge =
     a.status === 'lavrada' && a.folhas && a.folhas !== paginas.length
-      ? `${a.tipo === 'auto' ? 'O auto' : `A ata nº ${a.numero}`} foi lavrada ocupando ${a.folhas} folha(s), mas neste computador o texto ocupa ${paginas.length}. Isso acontece quando a fonte Times New Roman não está instalada; a numeração das folhas pode não coincidir com o livro.`
+      ? `${a.tipo === 'auto' ? 'O auto' : `A ata nº ${a.numero}`} foi lavrada ocupando ${a.folhas} folha(s), mas neste computador o texto ocupa ${paginas.length}. Isso acontece quando a fonte ${a.formato.fonte === 'arial' ? 'Arial' : 'Times New Roman'} não está instalada; a numeração das folhas pode não coincidir com o livro.`
       : undefined;
-  return paginas.map((html, i) => ({ html, numero: inicio + i, marca: a.status === 'rascunho' ? 'RASCUNHO' : undefined, diverge }));
+  return paginas.map((html, i) => ({ html, formato: a.formato, numero: inicio + i, marca: a.status === 'rascunho' ? 'RASCUNHO' : undefined, diverge }));
 }
 
-function folhaTermo(texto: string, presidente: string | null): Folha {
-  return { html: paginar(texto, [], { assinaturas: [{ rotulo: 'Presidente do Conselho', nome: presidente ?? '' }], hifens: false })[0], numero: null };
+function folhaTermo(texto: string, livro: Livro): Folha {
+  const presidente = livro.presidente;
+  // Os termos não levam número de folha nem de linha (art. 20, parágrafo único); só a fonte acompanha o livro.
+  const formato = { ...livro.formato, assinatura: 'bloco' as const, linhas: false };
+  return { formato, html: paginar(texto, [], { formato, assinaturas: [{ rotulo: 'Presidente do Conselho', nome: presidente ?? '' }], hifens: false })[0], numero: null };
 }
 
 function Folhas({ folhas }: { folhas: Folha[] }) {
-  useHifensInteiros(folhas);
+  const raiz = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!raiz.current) return;
+    inteirarHifens(raiz.current);
+    numerarLinhas(raiz.current);
+  }, [folhas]);
   return (
-    <div className="papel-ata">
+    <div ref={raiz}>
       {folhas.map((f, i) => (
-        <div key={i} className="folha-ata">
+        <div key={i} className={`folha-ata ${classePapel(f.formato)}`} data-linhas={f.formato?.linhas ? '' : undefined}>
           {f.marca && <div className="folha-marca">{f.marca}</div>}
           {f.numero != null && <span className="folha-numero">{f.numero}</span>}
           <div className="folha-ata-conteudo" dangerouslySetInnerHTML={{ __html: f.html }} />
@@ -202,7 +245,7 @@ export function ImprimirTermo() {
   useEffect(() => {
     api.get<{ texto: string; livro: Livro }>(`/atas/livros/${id}/termo/${qual}`).then(setT).catch((e: ApiErro) => setErro(e.message));
   }, [id, qual]);
-  const folhas = useMemo(() => (t ? [folhaTermo(t.texto, t.livro.presidente)] : []), [t]);
+  const folhas = useMemo(() => (t ? [folhaTermo(t.texto, t.livro)] : []), [t]);
   if (erro) return <Erro texto={erro} />;
   const nome = qual === 'encerramento' ? 'Termo de encerramento' : 'Termo de abertura';
   return (
@@ -226,9 +269,9 @@ export function ImprimirLivro() {
   }, [id]);
   const folhas = useMemo(() => {
     if (!dados) return [];
-    const f: Folha[] = [folhaTermo(dados.abertura, dados.livro.presidente)];
+    const f: Folha[] = [folhaTermo(dados.abertura, dados.livro)];
     for (const a of dados.atas) f.push(...folhasDaAta(a, a.folha_inicial ?? dados.livro.proximaFolha));
-    if (dados.encerramento) f.push(folhaTermo(dados.encerramento, dados.livro.presidente));
+    if (dados.encerramento) f.push(folhaTermo(dados.encerramento, dados.livro));
     return f;
   }, [dados]);
   if (erro) return <Erro texto={erro} />;

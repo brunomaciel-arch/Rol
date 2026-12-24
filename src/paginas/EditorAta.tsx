@@ -28,6 +28,7 @@ export function EditorAta() {
   const [lavrar, setLavrar] = useState(false);
   const [auto, setAuto] = useState(false);
   const [excluir, setExcluir] = useState(false);
+  const [ajustar, setAjustar] = useState(false);
 
   const carregar = async () => {
     try {
@@ -136,8 +137,13 @@ export function EditorAta() {
           <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">
             <Cartao
               titulo="Texto da ata"
-              subtitulo="Parágrafo único. [^n] marca as notas de rodapé. Pode ser ajustado à mão antes de lavrar."
-              acao={<Botao tamanho="sm" onClick={gerar}><Wand2 className="size-3.5" /> {r.texto ? 'Gerar de novo' : 'Gerar'}</Botao>}
+              subtitulo={ajustar ? `Parágrafo único. [^n] marca as notas de rodapé${ata.formato.destaques ? '; **negrito**, _sublinhado_ e *itálico*' : ''}.` : 'Como sairá na ata. Pode ser ajustado à mão antes de lavrar.'}
+              acao={
+                <div className="flex gap-2">
+                  {r.texto && <Botao tamanho="sm" aria-pressed={ajustar} onClick={() => setAjustar(!ajustar)}><FilePen className="size-3.5" /> {ajustar ? 'Ver pronto' : 'Ajustar à mão'}</Botao>}
+                  <Botao tamanho="sm" onClick={gerar}><Wand2 className="size-3.5" /> {r.texto ? 'Gerar de novo' : 'Gerar'}</Botao>
+                </div>
+              }
             >
               {textoVelho && (
                 <p className="mb-3 flex gap-2 rounded-md border border-amber-800/50 bg-amber-950/25 p-2.5 text-xs text-amber-100">
@@ -146,7 +152,8 @@ export function EditorAta() {
               )}
               {r.texto ? (
                 <>
-                  <AreaTexto rows={18} value={r.texto ?? ''} onChange={(e) => mudar({ texto: e.target.value.replace(/\n+/g, ' ') }, false)} className="font-serif text-[15px] leading-relaxed" />
+                  {!ajustar && <p className="max-h-[60vh] overflow-y-auto text-justify font-serif text-[15px] leading-relaxed text-chumbo-200" tabIndex={0} role="region" aria-label="Texto da ata" dangerouslySetInnerHTML={{ __html: textoComNotas(r.texto, ata.formato.destaques) }} />}
+                  {ajustar && <AreaTexto rows={18} aria-label="Texto da ata" value={r.texto ?? ''} onChange={(e) => mudar({ texto: e.target.value.replace(/\n+/g, ' ') }, false)} className="font-serif text-[15px] leading-relaxed" />}
                   {r.texto.includes('____') && <p className="mt-2 text-xs text-red-300">Há campos em branco (____). Complete-os antes de lavrar.</p>}
                   <div className="mt-4">
                     <p className="mb-2 text-xs font-medium text-chumbo-300">Notas de rodapé</p>
@@ -225,8 +232,12 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
           <Campo rotulo="Início"><Entrada type="time" value={r.hora_inicio ?? ''} onChange={(e) => mudar({ hora_inicio: e.target.value })} /></Campo>
           <Campo rotulo="Término" obrigatorio><Entrada type="time" value={r.hora_fim ?? ''} onChange={(e) => mudar({ hora_fim: e.target.value })} /></Campo>
           <Campo rotulo="Local" className="col-span-2 md:col-span-4" dica="Ex.: na sala do Conselho; no templo da igreja; na residência do Presb. …">
-            <Entrada value={r.local ?? ''} onChange={(e) => mudar({ local: e.target.value })} placeholder="no templo da igreja" />
+            <Entrada value={r.local ?? ''} disabled={d.plataforma != null} onChange={(e) => mudar({ local: e.target.value })} placeholder="no templo da igreja" />
           </Campo>
+          <div className="col-span-2 flex flex-wrap items-center gap-3 md:col-span-4">
+            <Caixa rotulo="Reunião por videoconferência" checked={d.plataforma != null} onChange={(v) => mudarDados({ plataforma: v ? 'Google Meet' : undefined })} />
+            {d.plataforma != null && <Entrada className="h-8 w-56 text-xs" aria-label="Plataforma" value={d.plataforma} onChange={(e) => mudarDados({ plataforma: e.target.value })} />}
+          </div>
         </div>
       </Cartao>
 
@@ -264,6 +275,9 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
             <Botao tamanho="sm" disabled={outro.trim().length < 3} onClick={() => { mudarDados({ presentes: [...presentes, { nome: outro.trim(), funcao: 'presbitero', presente: true }] }); setOutro(''); }}><Plus className="size-3.5" /> Acrescentar</Botao>
           </div>
         </div>
+        <Campo rotulo="Visitantes e convidados (opcional)" className="mt-4" dica="Quem não é do Conselho e teve a presença registrada.">
+          <Entrada value={d.visitantes ?? ''} onChange={(e) => mudarDados({ visitantes: e.target.value })} placeholder="Diác. … (presidente da Junta Diaconal) e o irmão …" />
+        </Campo>
         <div className="mt-4">
           <Caixa rotulo="Registrar a verificação de quórum (EST art. 32)" checked={d.quorum !== false} onChange={(v) => mudarDados({ quorum: v })} />
         </div>
@@ -294,30 +308,33 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
         </div>
       </Cartao>
 
-      <Cartao titulo="Assuntos" subtitulo="Cada assunto vira um item numerado com sua nota de rodapé, em ASSUNTOS INTERNOS ou EXTERNOS (art. 18).">
+      <Cartao titulo="Assuntos" subtitulo="Cada um ganha sua nota de rodapé. Documentos recebidos vão para o EXPEDIENTE (Doc. nº 1, 2…); os demais, para ASSUNTOS INTERNOS ou EXTERNOS (art. 18).">
         <div className="space-y-3">
           {itens.map((it, i) => (
             <div key={i} className="rounded-lg border border-carvao-700 bg-carvao-900/40 p-3">
               <div className="flex items-center gap-2">
                 <span className="w-6 text-right font-display text-lg text-ouro-400 tabular-nums">{i + 1})</span>
                 <Selecao className="h-8 w-32 text-xs" value={it.secao} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, secao: e.target.value as ItemAta['secao'] } : x)))}>
+                  <option value="expediente">Documento</option>
                   <option value="internos">Interno</option>
                   <option value="externos">Externo</option>
                 </Selecao>
-                <Entrada className="h-8 flex-1 text-sm" placeholder="Título (ex.: Movimentação de membros)" value={it.titulo} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, titulo: e.target.value } : x)))} />
+                <Entrada className="h-8 flex-1 text-sm" placeholder={it.secao === 'expediente' ? 'Documento (ex.: Pedido de uso do salão social)' : 'Título (ex.: Movimentação de membros)'} value={it.titulo} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, titulo: e.target.value } : x)))} />
                 <button disabled={i === 0} onClick={() => { const n = [...itens]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; setItens(n); }} className="p-1 text-chumbo-500 hover:text-white disabled:opacity-30" aria-label="Subir"><ArrowUp className="size-3.5" /></button>
                 <button disabled={i === itens.length - 1} onClick={() => { const n = [...itens]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; setItens(n); }} className="p-1 text-chumbo-500 hover:text-white disabled:opacity-30" aria-label="Descer"><ArrowDown className="size-3.5" /></button>
                 <button onClick={() => setItens(itens.filter((_, j) => j !== i))} className="p-1 text-chumbo-500 hover:text-red-400" aria-label="Remover assunto"><Trash2 className="size-3.5" /></button>
               </div>
               <div className="mt-3 grid gap-3">
+                {it.secao === 'expediente' && <Entrada className="h-8 text-sm" aria-label="Oriundo de" placeholder="Oriundo de (ex.: Junta Diaconal; Presbitério; Fulano de Tal)" value={it.origem ?? ''} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, origem: e.target.value } : x)))} />}
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium tracking-wide text-chumbo-400 uppercase">Assunto tratado</span>
                   <AreaTexto rows={3} className="text-sm" placeholder="O que foi apresentado e discutido (ex.: O presidente apresentou o pedido da UMP para…)" value={it.texto} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))} />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[11px] font-medium tracking-wide text-ouro-300/80 uppercase">Resolução(ões)</span>
-                  <AreaTexto rows={3} className="border-ouro-700/40 text-sm" placeholder="O que o Conselho decidiu (ex.: Aprovado por unanimidade; nomear o Presb. … para …)" value={it.resolucao ?? ''} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, resolucao: e.target.value } : x)))} />
+                  <AreaTexto rows={3} className="border-ouro-700/40 text-sm" placeholder="O que o Conselho decidiu. Uma resolução por linha: o Rol enumera a), b), c)…" value={it.resolucao ?? ''} onChange={(e) => setItens(itens.map((x, j) => (j === i ? { ...x, resolucao: e.target.value } : x)))} />
                 </label>
+                <Votacao valor={it.votacao} aoMudar={(votacao) => setItens(itens.map((x, j) => (j === i ? { ...x, votacao } : x)))} />
               </div>
               {!it.texto.trim() && !(it.resolucao ?? '').trim() && <p className="mt-1.5 text-[11px] text-amber-300">Preencha o assunto tratado, a resolução ou os dois.</p>}
             </div>
@@ -331,6 +348,27 @@ function FormAta({ r, ctx, mudar, mudarDados }: { r: Rascunho; ctx: ContextoAta 
         <Campo rotulo="Oração final por"><Entrada list="nomes-conselho" value={d.oracao_final ?? ''} onChange={(e) => mudarDados({ oracao_final: e.target.value })} /></Campo>
       </Cartao>
     </>
+  );
+}
+
+/** Como a resolução foi aprovada (opcional). */
+function Votacao({ valor, aoMudar }: { valor: ItemAta['votacao']; aoMudar: (v: ItemAta['votacao']) => void }) {
+  const campo = (k: 'favor' | 'contra' | 'abstencao', rotulo: string) => (
+    <label className="flex items-center gap-1.5 text-xs text-chumbo-400">
+      {rotulo}
+      <Entrada type="number" min={0} className="h-8 w-16 text-xs" value={valor?.[k] ?? ''} onChange={(e) => aoMudar({ ...valor!, [k]: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} />
+    </label>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Selecao className="h-8 w-52 text-xs" aria-label="Votação" value={valor?.modo ?? ''} onChange={(e) => aoMudar(e.target.value ? { ...valor, modo: e.target.value as 'unanime' } : undefined)}>
+        <option value="">Votação: não registrar</option>
+        <option value="unanime">Por unanimidade</option>
+        <option value="maioria">Por maioria</option>
+        <option value="votos">Com número de votos</option>
+      </Selecao>
+      {valor?.modo === 'votos' && <>{campo('favor', 'A favor')}{campo('contra', 'Contra')}{campo('abstencao', 'Abstenções')}</>}
+    </div>
   );
 }
 
@@ -399,7 +437,7 @@ function FormAuto({ r, mudarDados }: { r: Rascunho; mudarDados: (p: Partial<Dado
 
 // ---------------------------------------------------------------- ata lavrada
 function AtaLavrada({ ata }: { ata: Ata }) {
-  const html = useMemo(() => textoComNotas(ata.texto ?? ''), [ata.texto]);
+  const html = useMemo(() => textoComNotas(ata.texto ?? '', ata.formato.destaques), [ata]);
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <Cartao titulo="Texto lavrado" subtitulo={`Lavrada em ${dataBR(ata.lavrada_em)}${ata.aprovada_em ? ` · aprovada na reunião de ${dataBR(ata.aprovada_em)}` : ''}`}>
@@ -439,7 +477,13 @@ function AtaLavrada({ ata }: { ata: Ata }) {
 function Lavrar({ aberto, ata, r, aoFechar, antes, aoLavrar }: { aberto: boolean; ata: Ata; r: Rascunho; aoFechar: () => void; antes: () => Promise<boolean>; aoLavrar: () => void }) {
   const toast = useToast();
   const [lavrando, setLavrando] = useState(false);
-  const folhas = useMemo(() => (aberto && r.texto ? contarFolhas(r.texto, r.notas, { assinaturas: assinaturasDe({ ...ata, dados: r.dados }) }) : 0), [aberto, r, ata]);
+  const folhas = useMemo(() => (aberto && r.texto ? contarFolhas(r.texto, r.notas, { assinaturas: assinaturasDe({ ...ata, dados: r.dados }), formato: ata.formato }) : 0), [aberto, r, ata]);
+  const [avisos, setAvisos] = useState<{ mensagem: string; trecho: string | null }[] | null>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    setAvisos(null);
+    api.post<{ avisos: { mensagem: string; trecho: string | null }[] }>(`/atas/${ata.id}/conferir`, { texto: r.texto, notas: r.notas, dados: r.dados, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim }).then((x) => setAvisos(x.avisos)).catch(() => setAvisos([]));
+  }, [aberto, ata.id, r]);
   const inicio = ata.livro.proximaFolha;
   const problemas = [
     !r.texto && 'Gere o texto da ata.',
@@ -473,8 +517,20 @@ function Lavrar({ aberto, ata, r, aoFechar, antes, aoLavrar }: { aberto: boolean
       ) : (
         <div className="space-y-3 text-sm text-chumbo-300">
           <p>
-            A ata ocupará <b className="text-white">{folhas} folha{folhas > 1 ? 's' : ''}</b> do livro ({folhas > 1 ? `folhas ${inicio} a ${inicio + folhas - 1}` : `folha ${inicio}`}), em A4, Times 12, margens de 3 cm, com as linhas que sobrarem depois da assinatura preenchidas com hífens.
+            A ata ocupará <b className="text-white">{folhas} folha{folhas > 1 ? 's' : ''}</b> do livro ({folhas > 1 ? `folhas ${inicio} a ${inicio + folhas - 1}` : `folha ${inicio}`}), em A4, {ata.formato.fonte === 'arial' ? 'Arial' : 'Times'} 12, margens de 3 cm, com as linhas que sobrarem depois da assinatura preenchidas com hífens.
           </p>
+          <div aria-live="polite">
+            {!avisos && <p className="text-xs text-chumbo-400">Conferindo o texto…</p>}
+            {avisos?.length === 0 && <p className="text-xs text-emerald-300">Conferência: horas, datas, números por extenso, notas, presenças e votos sem divergências.</p>}
+            {!!avisos?.length && (
+              <div className="rounded-md border border-ouro-600/40 bg-ouro-900/15 p-3">
+                <p className="mb-2 text-xs font-medium text-ouro-200">Confira antes de lavrar ({avisos.length})</p>
+                <ul className="max-h-52 space-y-2 overflow-y-auto text-xs text-chumbo-200">
+                  {avisos.map((a, i) => <li key={i}>{a.mensagem}{a.trecho && <span className="mt-0.5 block text-chumbo-400">“…{a.trecho}…”</span>}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
           <p className="flex gap-2 rounded-md border border-amber-800/50 bg-amber-950/25 p-3 text-xs text-amber-100">
             <AlertTriangle className="size-4 shrink-0 text-amber-400" />
             Depois de lavrada, a ata não pode mais ser alterada nem excluída (art. 13). Correções, só por auto de correção, emenda ou acréscimo (art. 15).

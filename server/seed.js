@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { iniciar, criarPerfil, db, fecharConexao, DIR_DADOS } from './db.js';
+import { FORMATO_CONCILIO } from './regras/formato-ata.js';
 import { hojeISO, somarMeses, somarAnos, somarDias } from './regras/datas.js';
 
 const HOJE = hojeISO();
@@ -288,7 +289,7 @@ c.exec('COMMIT');
     }
 
     // Livro de atas: continua a numeração do livro em papel (livro 3, próxima ata nº 214).
-    await pedir('POST', '/atas/livros', { tipo: 'conselho', numero: 4, abertura: somarDias(HOJE, -120), folhas: 100, primeira_ata: 214, local: 'na sala do Conselho' });
+    await pedir('POST', '/atas/livros', { tipo: 'conselho', numero: 4, abertura: somarDias(HOJE, -120), folhas: 100, primeira_ata: 214, local: 'na sala do Conselho', formato: FORMATO_CONCILIO });
     const novaAta = async (data, anterior, lavrar) => {
       const ctx = await pedir('GET', `/atas/contexto?livro=conselho&data=${data}`);
       const presentes = [...ctx.conselho.pastores, ...ctx.conselho.presbiteros].map((m) => ({ pessoa_id: m.pessoa_id, nome: m.nome, funcao: m.funcao, presente: true }));
@@ -297,6 +298,10 @@ c.exec('COMMIT');
       if (faltou && presentes.length > 3) faltou.presente = false;
       const movs = ctx.sugestoes.movimentacoes.filter((m) => !m.jaEmAta).slice(0, 6);
       const itens = [];
+      if (!lavrar) {
+        itens.push({ secao: 'expediente', titulo: 'Pedido de uso do salão social', origem: 'Sociedade Auxiliadora Feminina', texto: 'A SAF solicita o salão para o chá beneficente', resolucao: 'Tomar conhecimento\nDeferir o pedido\nEncaminhar à Junta Diaconal, para os preparativos', votacao: { modo: 'unanime' } });
+        itens.push({ secao: 'internos', titulo: 'Reforma do telhado', texto: 'O tesoureiro apresentou três orçamentos para a reforma do telhado do templo', resolucao: 'Aprovar o segundo orçamento apresentado\nAutorizar a tesouraria a fazer os pagamentos conforme o andamento da obra', votacao: { modo: 'maioria' } });
+      }
       if (movs.length) itens.push({ secao: 'internos', titulo: 'Movimentação de membros', texto: 'Foram apresentadas as movimentações de membros do período', resolucao: movs.map((m) => m.frase).join('; ') });
       if (ctx.sugestoes.relatorio) itens.push({ secao: 'internos', titulo: 'Relatório de atos pastorais', texto: ctx.sugestoes.relatorio, resolucao: 'O relatório foi recebido e registrado' });
       itens.push({ secao: 'internos', titulo: 'Escola Dominical', texto: 'O superintendente apresentou o calendário de classes do próximo trimestre', resolucao: 'Aprovado o calendário apresentado' });
@@ -313,7 +318,7 @@ c.exec('COMMIT');
       await pedir('PUT', `/atas/${ataId}`, { texto: gtxt.texto, notas: gtxt.notas });
       if (lavrar) {
         const palavras = gtxt.texto.split(/\s+/).length;
-        await pedir('POST', `/atas/${ataId}/lavrar`, { folhas: Math.max(1, Math.ceil((palavras + 100) / 600)) });
+        await pedir('POST', `/atas/${ataId}/lavrar`, { folhas: Math.max(1, Math.ceil((palavras + 100) / 400)) });
       }
       return ataId;
     };

@@ -52,6 +52,23 @@ export function horaExtenso(h) {
   return `${hh}h${mm ? String(mm).padStart(2, '0') : ''}`;
 }
 
+/** Numeral no feminino ("vinte e uma", "duzentas"), para horas e votos femininos. */
+export const porExtensoFem = (n) => porExtenso(n).replace(/\bum\b/g, 'uma').replace(/\bdois\b/g, 'duas').replace(/entos\b/g, 'entas');
+
+/** "vinte horas e dez minutos" a partir de "20:10". */
+export function horaPorExtenso(h) {
+  if (!h) return '____';
+  const [hh, mm] = h.split(':').map(Number);
+  return `${porExtensoFem(hh)} ${hh < 2 ? 'hora' : 'horas'}${mm ? ` e ${porExtenso(mm)} ${mm === 1 ? 'minuto' : 'minutos'}` : ''}`;
+}
+
+/** "dez de março de dois mil e vinte e cinco" */
+export function diaPorExtenso(iso) {
+  if (!iso) return '____';
+  const [a, m, d] = iso.split('-').map(Number);
+  return `${d === 1 ? 'primeiro' : porExtenso(d)} de ${MESES[m - 1]} de ${porExtenso(a)}`;
+}
+
 export function lista(nomes) {
   const l = nomes.filter(Boolean);
   if (l.length <= 1) return l[0] ?? '';
@@ -68,7 +85,8 @@ export const TIPOS_DOCUMENTO = {
 };
 
 export const TIPOS_ATA = {
-  ata_conselho: { rotulo: 'Ata de reunião do Conselho' },
+  ata_conselho: { rotulo: 'Ata do Conselho — texto corrido' },
+  ata_conselho_secoes: { rotulo: 'Ata do Conselho — seções em destaque' },
   auto_correcao: { rotulo: 'Auto de correção, emenda ou acréscimo' },
   termo_abertura: { rotulo: 'Termo de abertura do livro' },
   termo_encerramento: { rotulo: 'Termo de encerramento do livro' },
@@ -141,6 +159,20 @@ export const MODELOS_PADRAO = {
       'Nada mais havendo a tratar, o presidente encerrou a reunião às {{hora_fim}}, com oração final dirigida por {{oracao_final}}{{^encerramento}}, ' +
       'e eu, {{secretario}}, {{secretario_funcao}}, lavrei a presente ata, que, depois de lida e aprovada, será assinada por mim e pelo presidente.',
   },
+  // Redação com subtítulos, usada em atas de concílios (art. 18: itens bem definidos, com destaque).
+  ata_conselho_secoes: {
+    categoria: 'ata',
+    nome: 'Ata com seções em destaque (padrão — Regulamento de Atas, art. 18)',
+    corpo:
+      '**ATA Nº {{numero}} DA REUNIÃO {{tipo_reuniao_maiusculas}} DO CONSELHO DA {{igreja_maiusculas}}.**{{^inicio}} ' +
+      '{{as_hora_inicio}} do dia {{dia_extenso}} ({{data}}), {{local_frase}},{{^local}} sob a presidência do {{presidente}}, reúne-se {{tipo_reuniao_adv}} o Conselho da {{igreja}}. ' +
+      '**COMPOSIÇÃO DA MESA:** _Presidente_: {{presidente}}; _{{secretario_cargo}}_: {{secretario}}. ' +
+      '**VERIFICAÇÃO DE PRESENÇA:**{{^presencas}} {{presencas_secoes}} {{quorum_secoes}} ' +
+      '**EXERCÍCIO DEVOCIONAL:** {{devocional_secoes}} ' +
+      '**ATA ANTERIOR:**{{^ata_anterior}} {{ata_anterior_frase}} {{itens}} ' +
+      '**ENCERRAMENTO:**{{^encerramento}} Nada mais havendo a tratar, o presidente encerra a reunião às {{hora_fim_extenso}}, com oração feita {{oracao_final_por}}. ' +
+      'E, para constar, eu, {{secretario}}, {{secretario_funcao}}, lavro a presente ata, que, depois de lida e aprovada, será assinada por mim e pelo presidente.',
+  },
   auto_correcao: {
     categoria: 'ata',
     nome: 'Auto de correção, emenda ou acréscimo (padrão)',
@@ -184,6 +216,12 @@ export const CAMPOS_MODELO = {
     oracao_final: 'Quem orou no encerramento', secretario: 'Secretário', secretario_funcao: '“secretário” / “Presidente-Secretário” / “secretário ad hoc”',
     igreja: 'Nome da igreja', cidade: 'Cidade', data: 'Data (10/12/2026)',
     '^inicio, ^presencas, ^ata_anterior, ^encerramento': 'Pontos das notas de rodapé obrigatórias',
+    '**texto**, _texto_, *texto*': 'Negrito, sublinhado e itálico (se o formato do livro usar destaques)',
+    igreja_maiusculas: 'Seções: nome da igreja em maiúsculas', tipo_reuniao_maiusculas: 'Seções: ORDINÁRIA / EXTRAORDINÁRIA',
+    as_hora_inicio: 'Seções: “Às vinte horas e dez minutos (20h10)”', hora_fim_extenso: 'Seções: “vinte e uma horas (21h)”', dia_extenso: 'Seções: “dez de março de dois mil e vinte e seis”',
+    oracao_final_por: 'Seções: “pelo Rev. …”, “pela irmã …”',
+    secretario_cargo: 'Seções: cargo do secretário na mesa', presencas_secoes: 'Seções: pastores, presbíteros, ausentes e visitantes',
+    quorum_secoes: 'Seções: registro do quórum e abertura', devocional_secoes: 'Seções: devocional e oração inicial', '^local': 'Nota do local da reunião',
     folhas: 'Termos: número de folhas do livro', livro_numero: 'Termos: número do livro', livro_tipo_frase: 'Termos: “, para assuntos disciplinares”',
     tipo_auto: 'Auto: CORREÇÃO / EMENDA / ACRÉSCIMO', numero_ref: 'Auto: número da ata corrigida', data_ref: 'Auto: data da ata corrigida', correcao: 'Auto: texto da correção',
   },
