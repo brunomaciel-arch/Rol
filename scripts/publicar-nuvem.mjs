@@ -8,11 +8,12 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { lerArquivos } from '../server/nuvem/config.js';
 import { gerarFormularioHospedado } from '../server/formulario/gerar.js';
 
-const cfg = JSON.parse(fs.readFileSync('config/nuvem.json', 'utf8'));
+const cfg = lerArquivos();
 if (!cfg.projectId || !cfg.apiKey) {
-  console.error('Preencha projectId e apiKey em config/nuvem.json (veja docs/FIREBASE.md).');
+  console.error('Faltam as chaves. Rode antes: npm run chaves (veja docs/FIREBASE.md, passo 7).');
   process.exit(1);
 }
 const destino = path.join('hosting', 'public', 'cadastro');

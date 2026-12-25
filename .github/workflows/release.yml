@@ -28,6 +28,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # Sem as chaves, a versão sairia sem a nuvem: melhor parar antes de criar a Release.
+      - name: Conferir as chaves da nuvem (Secrets)
+        run: node scripts/chaves.mjs --conferir
+        env:
+          ROL_FIREBASE_API_KEY: ${{ secrets.ROL_FIREBASE_API_KEY }}
+          ROL_GOOGLE_CLIENT_SECRET: ${{ secrets.ROL_GOOGLE_CLIENT_SECRET }}
       - run: npm ci
       - name: Verificar tipos
         run: npm run typecheck
@@ -89,6 +95,12 @@ jobs:
 
       - name: Compilar a interface
         run: npm run build
+
+      - name: Incluir as chaves da nuvem no pacote
+        run: node scripts/chaves.mjs --ambiente
+        env:
+          ROL_FIREBASE_API_KEY: ${{ secrets.ROL_FIREBASE_API_KEY }}
+          ROL_GOOGLE_CLIENT_SECRET: ${{ secrets.ROL_GOOGLE_CLIENT_SECRET }}
 
       - name: Empacotar
         run: npx electron-builder ${{ matrix.alvo }} --publish never

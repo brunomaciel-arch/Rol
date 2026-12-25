@@ -63,7 +63,7 @@ No computador onde está o código do Rol (pasta do repositório):
 npx firebase-tools login          # entre com rol.sec.app@gmail.com (só na primeira vez)
 ```
 
-Preencha `config/nuvem.json` (passo 7) e rode:
+Preencha `config/nuvem.json` e as chaves (passo 7) e rode:
 
 ```bash
 npm run nuvem:publicar
@@ -80,20 +80,28 @@ Se aparecer erro de Hosting na primeira vez: no console do Firebase, **Criação
 
 ## 7. Ligar a nuvem no Rol
 
-Edite `config/nuvem.json`:
+**Dados do projeto**, em `config/nuvem.json` (vai para o GitHub):
 
 ```json
 {
   "ativo": true,
   "projectId": "rol-sec-app",
-  "apiKey": "AIza…",
   "googleClientId": "….apps.googleusercontent.com",
-  "googleClientSecret": "GOCSPX-…",
+  "anexosMB": 40,
   "formularioUrl": ""
 }
 ```
 
-(`formularioUrl` vazio = `https://<projectId>.web.app/cadastro/`.) Faça o commit e gere a versão (tag): a partir dela, o Rol mostra **Entrar na nuvem** na tela inicial e o cartão **Nuvem** em Configurações.
+**Chaves**, que não vão para o GitHub:
+
+- **Para gerar as versões:** no repositório, **Settings → Secrets and variables → Actions → New repository secret**, uma vez para cada:
+  - `ROL_FIREBASE_API_KEY`: a chave de API do Firebase (`AIza…`);
+  - `ROL_GOOGLE_CLIENT_SECRET`: a chave secreta do cliente Google (`GOCSPX-…`).
+- **No seu computador:** `npm run chaves` pergunta as duas e cria `config/chaves.json`, que o Git ignora. É preciso para `npm run nuvem:publicar` e para usar a nuvem no `npm run dev`.
+
+O build coloca as chaves dentro do programa, então quem procurar no instalador consegue achá-las. Isso é esperado num programa de computador. O que protege os dados são as regras e a cifragem.
+
+(`formularioUrl` vazio = `https://<projectId>.web.app/cadastro/`.) Gere a versão (tag): a partir dela, o Rol mostra **Entrar na nuvem** na tela inicial e o cartão **Nuvem** em Configurações.
 
 ## 8. Proteger a chave de API (recomendado)
 

@@ -1,10 +1,8 @@
 {
-  "_leia": "Configuração pública do Firebase do Rol. Veja docs/FIREBASE.md.",
+  "_leia": "Dados públicos do projeto Firebase do Rol. As chaves ficam em config/chaves.json, fora do Git. Veja docs/FIREBASE.md.",
   "ativo": true,
   "projectId": "rol-sec-app",
-  "apiKey": "AIzaSyDYbtadru0tP7AptZRB9dfZIlZ03qeGdw0",
   "googleClientId": "736254721566-h5bi5hg772r5vqrhi27p2gnma8rjkbfg.apps.googleusercontent.com",
-  "googleClientSecret": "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",
   "anexosMB": 40,
   "formularioUrl": ""
 }

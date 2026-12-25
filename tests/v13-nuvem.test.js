@@ -289,3 +289,20 @@ test('desligar e apagar da nuvem (quem criou)', async () => {
   assert.equal(armazem._igrejas.has(gid), false);
   assert.equal((await ok('GET', '/nuvem/estado')).igreja.vinculada, false);
 });
+
+test('chaves da nuvem: ficam fora do repositório e se juntam à configuração', async () => {
+  const { lerArquivos } = await import('../server/nuvem/config.js');
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'rol-cfg-'));
+  const antes = process.env.ROL_NUVEM_CONFIG;
+  delete process.env.ROL_NUVEM_CONFIG;
+  try {
+    fs.writeFileSync(path.join(pasta, 'nuvem.json'), JSON.stringify({ projectId: 'rol-x' }));
+    assert.equal(lerArquivos(pasta).apiKey, undefined, 'sem chaves.json, a nuvem fica desligada');
+    fs.writeFileSync(path.join(pasta, 'chaves.json'), JSON.stringify({ apiKey: 'a', googleClientSecret: 'b' }));
+    assert.deepEqual(lerArquivos(pasta), { projectId: 'rol-x', apiKey: 'a', googleClientSecret: 'b' });
+  } finally {
+    if (antes !== undefined) process.env.ROL_NUVEM_CONFIG = antes;
+  }
+  const publico = fs.readFileSync(new URL('../config/nuvem.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(publico, /AIza|GOCSPX|apiKey|Secret/);
+});

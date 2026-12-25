@@ -25,3 +25,8 @@ firestore-debug.log
 
 # Gerado por npm run site
 _site/
+
+# Chaves do Firebase e do Google: nunca versionar (npm run chaves)
+config/chaves.json
+.env
+.env.*
