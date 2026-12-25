@@ -411,3 +411,9 @@ Os prazos (carências, mandatos, aviso, validade de carta e fração de quórum)
 3. **Exclusão por ausência** ocorre dois anos *depois* da inscrição no rol separado (que por sua vez exige um ano de paradeiro ignorado) — três anos no total.
 4. **Mesa Administrativa** não é órgão autônomo no Manual: a administração civil compete ao Conselho, que pode incluir diáconos (CI art. 8). O módulo registra a diretoria civil com mandatos e quórum.
 5. O quórum da AGE usa a regra do Modelo de Estatuto da edição 2026 (1/3 dos arrolados na sede). Membros de congregações são marcados na ficha e votam, mas não entram na base do quórum.
+
+## Licença
+
+© 2026 Bruno Maciel (SDG). **Todos os direitos reservados.**
+
+O uso do programa é gratuito, em quantos computadores e igrejas for preciso, e o instalador original pode ser repassado sem alterações. O código está visível para consulta, mas **não é de código aberto**: copiar, adaptar, reutilizar ou redistribuir qualquer parte dele depende de autorização prévia e por escrito do autor. Os componentes de terceiros seguem as próprias licenças. Leia o texto completo em [LICENSE](LICENSE); para pedir autorização, abra uma [issue](https://github.com/brunomaciel-arch/Rol/issues).

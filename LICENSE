@@ -1,0 +1,59 @@
+LICENÇA DE USO DO ROL
+Todos os direitos reservados
+
+Copyright (c) 2026 Bruno Maciel (SDG)
+
+Esta licença vale para o programa Rol, em todas as suas versões, e para tudo o
+que está neste repositório: código-fonte, textos, telas, imagens, nome e
+logotipo ("a Obra"). A Obra pertence ao autor e é protegida pelas leis
+brasileiras nº 9.609/1998 (programas de computador) e nº 9.610/1998 (direitos
+autorais). O código está publicado para consulta e transparência; isso não o
+torna software livre nem de código aberto.
+
+1. O QUE É PERMITIDO, SEM CUSTO E SEM PEDIR AUTORIZAÇÃO
+
+   a) Baixar, instalar e usar o programa, nas versões publicadas pelo autor, em
+      quantos computadores e igrejas for preciso.
+   b) Repassar gratuitamente a outras pessoas e igrejas o instalador original,
+      sem nenhuma alteração.
+   c) Ler o código neste repositório e usar as funções que o GitHub oferece a
+      todos os repositórios públicos, conforme os termos do próprio GitHub.
+      Uma cópia (fork) feita ali não dá nenhum outro direito sobre a Obra.
+
+   Os dados cadastrados no programa e os documentos gerados com ele pertencem
+   a quem os criou. O autor não tem nenhum direito sobre eles.
+
+2. O QUE DEPENDE DE AUTORIZAÇÃO PRÉVIA E POR ESCRITO DO AUTOR
+
+   a) Copiar, adaptar ou reutilizar o código-fonte, no todo ou em parte, em
+      outro programa, site, serviço ou repositório.
+   b) Modificar a Obra ou criar outra a partir dela, e distribuir o resultado.
+   c) Vender, alugar, sublicenciar ou cobrar pelo programa ou pelo acesso a ele.
+   d) Usar o nome ou o logotipo do Rol em outro produto ou de modo que sugira
+      vínculo com o autor.
+   e) Remover ou alterar os avisos de autoria e esta licença.
+
+   O que não está expressamente permitido nesta licença fica reservado ao
+   autor, ressalvados os usos que a lei permite sem autorização.
+
+   Para pedir autorização: https://github.com/brunomaciel-arch/Rol/issues
+
+3. COMPONENTES DE TERCEIROS
+
+   O Rol usa bibliotecas, fontes e ferramentas de outros autores, que continuam
+   sob as próprias licenças. Esta licença não as altera nem limita os direitos
+   que elas concedem. Os textos do Manual Presbiteriano citados no programa
+   pertencem aos respectivos titulares.
+
+4. GARANTIA E RESPONSABILIDADE
+
+   O programa é oferecido gratuitamente, "como está", sem garantia de qualquer
+   tipo. Quem o usa é responsável por conferir os documentos gerados, guardar a
+   senha e a chave de recuperação e manter cópias de segurança. Na medida em
+   que a lei permitir, o autor não responde por perdas ou danos decorrentes do
+   uso do programa.
+
+5. ENCERRAMENTO
+
+   Quem descumprir esta licença perde as permissões dadas na seção 1, sem
+   prejuízo das medidas previstas em lei.

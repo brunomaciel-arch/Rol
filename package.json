@@ -44,6 +44,7 @@
   },
   "main": "electron/main.js",
   "author": "SDG",
+  "license": "SEE LICENSE IN LICENSE",
   "build": {
     "appId": "br.sdg.rol",
     "productName": "Rol",
@@ -58,7 +59,8 @@
       "electron/**",
       "config/**",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "asar": true,
     "win": {
