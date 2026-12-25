@@ -17,7 +17,6 @@
     "test": "node scripts/test.mjs",
     "typecheck": "tsc --noEmit",
     "chaves": "node scripts/chaves.mjs",
-    "site": "node scripts/site.mjs",
     "nuvem:publicar": "node scripts/publicar-nuvem.mjs",
     "test:nuvem": "npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-rol \"node --test tests-nuvem/*.test.mjs\""
   },

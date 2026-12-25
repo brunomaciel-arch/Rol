@@ -1,18 +1,11 @@
-# Publica o site de apresentação (pasta site/) no GitHub Pages.
-#
-# Roda quando o site muda na main e sempre que uma Release termina, para que os links de
-# download gravados na página apontem para a versão mais recente.
-#
-# Antes da primeira vez: Settings → Pages → Build and deployment → Source: GitHub Actions.
+# O site do Rol mudou para https://rol-app.github.io/ (repositório Rol-App/rol-app.github.io).
+# Aqui fica só a página que leva o endereço antigo, brunomaciel-arch.github.io/Rol, ao novo.
 name: Site
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'scripts/site.mjs', '.github/workflows/site.yml']
-  workflow_run:
-    workflows: ['Release (Windows e Linux)']
-    types: [completed]
+    paths: ['site/**', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +17,6 @@ concurrency:
 
 jobs:
   montar:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -32,18 +24,10 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - id: pages
-        uses: actions/configure-pages@v5
-      - run: node scripts/site.mjs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: site
 
   publicar:
     needs: montar

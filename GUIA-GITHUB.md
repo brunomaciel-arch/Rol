@@ -215,12 +215,6 @@ git push origin v1.0.0
 
 ## Site de apresentação
 
-O site fica na pasta `site/` e é publicado pelo próprio GitHub (GitHub Pages, gratuito em repositório público).
+O site fica em <https://rol-app.github.io/>, no repositório [Rol-App/rol-app.github.io](https://github.com/Rol-App/rol-app.github.io). O README de lá explica como mudar textos, a oferta por Pix e os links de download, que apontam sempre para a versão mais recente.
 
-**Ligar, uma única vez:** no repositório, **Settings → Pages → Build and deployment → Source: GitHub Actions**. Depois, **Actions → Site → Run workflow**. Em cerca de um minuto ele abre em `https://brunomaciel-arch.github.io/Rol/`.
-
-**Links de download:** apontam sempre para a versão mais recente. São regravados quando uma Release termina, e a página ainda confere a versão no GitHub ao abrir.
-
-**Mudar um texto:** edite `site/index.html`, envie para a `main` e o site se atualiza sozinho.
-
-**Oferta por Pix:** a chave está em `site/index.html` e o código QR em `site/img/pix.svg`. Se a chave mudar, troque os dois: o QR leva a chave dentro dele.
+O endereço antigo (`brunomaciel-arch.github.io/Rol`) leva ao novo: não desligue o GitHub Pages deste repositório.

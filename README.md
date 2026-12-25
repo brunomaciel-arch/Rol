@@ -67,7 +67,7 @@
 </table>
 </details>
 
-**Site de apresentação:** <https://brunomaciel-arch.github.io/Rol/> (código em `site/`, publicado pelo workflow *Site*).
+**Site de apresentação:** <https://rol-app.github.io/> (código em [Rol-App/rol-app.github.io](https://github.com/Rol-App/rol-app.github.io)).
 
 ## Usar
 
@@ -148,7 +148,6 @@ No `npm run dev` não há servidor web: o Vite só recompila a interface em `dis
 | `npm run seed` | cria a igreja **de demonstração** (dados fictícios) na pasta de dados do aplicativo e mostra a senha dela (anotada também em `SENHA-DEMONSTRACAO.txt` na pasta de dados) |
 | `npm test` | testes (regras constitucionais, família, formulário cifrado, fila, pasta de dados, chave de recuperação, segunda pasta, importação, cartas, atas, funções, busca, registro, visitação, comunicação e relatório ao Presbitério) — rodam com o Node do Electron |
 | `npm run chaves` | grava as chaves da nuvem em `config/chaves.json`, fora do Git |
-| `npm run site` | monta o site de apresentação em `_site/`, com os links da versão mais recente |
 | `npm run typecheck` | verificação de tipos da interface |
 | `npm run dist:win` | gera instalador e `.exe` portátil para Windows (rodar no Windows) |
 | `npm run dist:linux` | gera AppImage para Linux (com `latest-linux.yml` para a atualização automática) |
@@ -192,7 +191,7 @@ scripts/seed.mjs           npm run seed (roda com o Node embutido no Electron)
 build/icon.svg|png|ico     marca do Rol (cruz sob arco ogival, sobre as linhas do rol) e ícones
 .github/workflows/         release.yml (tag v*: .exe, AppImage e Release) · verificar.yml (tipos, testes e build a cada envio)
                            · nuvem.yml (regras do Firestore contra os emuladores do Firebase)
-site/                      site de apresentação (GitHub Pages); scripts/site.mjs grava nele os links da versão mais recente
+site/                      página que leva o endereço antigo do site ao novo (rol-app.github.io)
 config/nuvem.json          dados do projeto Firebase; as chaves ficam em config/chaves.json, fora do Git — ver docs/FIREBASE.md
 firebase.json              Firestore (regras e índices), Hosting do formulário online e emuladores
 firestore.rules            regras de segurança da nuvem
