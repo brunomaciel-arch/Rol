@@ -157,6 +157,22 @@ em { font-style: normal; color: var(--claro); font-weight: 500; }
 .duvidas [open] summary::after { transform: translateY(3px) rotate(225deg); }
 .duvidas details p { padding: 0 40px 22px 0; color: var(--calmo); }
 
+/* oferta: a mesma forma do arco da marca, como um nicho */
+.oferta { background: radial-gradient(90% 80% at 78% 45%, #2a2316, var(--fundo) 70%); padding: clamp(64px, 8vw, 112px) 0; }
+.oferta .caixa { display: grid; gap: 48px; align-items: center; }
+.oferta .texto { max-width: 60ch; }
+.oferta .texto p { margin-top: 18px; }
+.oferta .texto .ref { margin-top: 10px; font: 500 23px/1.2 var(--titulo); font-feature-settings: 'lnum'; color: var(--ouro-claro); }
+.oferta .calmo { color: var(--calmo); }
+.nicho { width: min(360px, 100%); margin-inline: auto; padding: 74px 28px 26px; display: grid; justify-items: center; gap: 14px; text-align: center; background: var(--carvao); border: 2px solid var(--ouro); border-radius: 50% 50% 14px 14px / 150px 150px 14px 14px; }
+.nicho h3 { font: 600 28px/1.15 var(--titulo); }
+.nicho img { border-radius: 8px; }
+.nicho p { font-size: 15px; line-height: 1.5; color: var(--calmo); }
+.nicho code { font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--claro); overflow-wrap: anywhere; user-select: all; }
+.nicho .botao { width: 100%; border: 0; font: 600 17px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.nicho .retorno { min-height: 1.5em; color: var(--ouro-claro); }
+@media (min-width: 900px) { .oferta .caixa { grid-template-columns: 1fr 400px; gap: 72px; } }
+
 footer { background: var(--fundo); border-top: 3px solid var(--ouro); padding: 44px 0 52px; font-size: 15px; }
 footer .caixa { display: grid; gap: 20px 48px; align-items: center; }
 footer p { color: var(--calmo); max-width: 56ch; }

@@ -57,6 +57,19 @@ if (celular) {
   });
 }
 
+// ---------------------------------------------------------------- oferta
+document.getElementById('copiar-pix').addEventListener('click', async () => {
+  const chave = document.getElementById('chave-pix');
+  const retorno = document.querySelector('.nicho .retorno');
+  try {
+    await navigator.clipboard.writeText(chave.textContent);
+    retorno.textContent = 'Chave copiada. Agora é só colar no Pix do seu banco.';
+  } catch {
+    getSelection().selectAllChildren(chave);
+    retorno.textContent = 'Chave selecionada. Copie e cole no Pix do seu banco.';
+  }
+});
+
 // ---------------------------------------------------------------- passeio pelas telas (telas largas)
 const passeio = document.querySelector('.passeio');
 const artigos = [...passeio.querySelectorAll('article')];

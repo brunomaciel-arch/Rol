@@ -222,3 +222,5 @@ O site fica na pasta `site/` e é publicado pelo próprio GitHub (GitHub Pages, 
 **Links de download:** apontam sempre para a versão mais recente. São regravados quando uma Release termina, e a página ainda confere a versão no GitHub ao abrir.
 
 **Mudar um texto:** edite `site/index.html`, envie para a `main` e o site se atualiza sozinho.
+
+**Oferta por Pix:** a chave está em `site/index.html` e o código QR em `site/img/pix.svg`. Se a chave mudar, troque os dois: o QR leva a chave dentro dele.

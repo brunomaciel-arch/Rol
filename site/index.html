@@ -31,6 +31,7 @@
     <a href="#seguranca">Segurança</a>
     <a href="#baixar">Baixar</a>
     <a href="#duvidas">Dúvidas</a>
+    <a href="#oferta">Oferta</a>
   </nav>
   <a class="botao linha pequeno" href="{{REPO}}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh"/></svg>GitHub</a>
 </header>
@@ -163,12 +164,32 @@
   <div class="caixa duas">
     <h2>Dúvidas comuns</h2>
     <div>
-      <details><summary>O Rol é pago?</summary><p>Não. Todas as funções são gratuitas e não há limite de membros, computadores ou igrejas.</p></details>
+      <details><summary>O Rol é pago?</summary><p>Não. Todas as funções são gratuitas e não há limite de membros, computadores ou igrejas. Quem desejar pode contribuir com uma <a href="#oferta">oferta voluntária</a>.</p></details>
       <details><summary>Funciona em Mac ou no celular?</summary><p>Ainda não. O programa roda no Windows e no Linux. Pelo celular, os membros podem preencher o formulário de cadastro que a secretaria envia.</p></details>
       <details><summary>Esqueci a senha da igreja. E agora?</summary><p>Na tela inicial, escolha <em>Esqueci a senha</em> e use a chave de recuperação. Se outra pessoa estiver com a igreja aberta, ela pode ver a senha em <em>Configurações</em>. Sem nenhuma das duas, os dados não podem ser recuperados.</p></details>
       <details><summary>Como recebo as atualizações?</summary><p>O instalador do Windows e o AppImage do Linux procuram versões novas ao abrir e avisam quando a atualização está pronta. A versão portátil avisa e abre a página para baixar.</p></details>
       <details><summary>Posso levar os dados para outro sistema?</summary><p>Sim. Com a senha da igreja, você exporta tudo em formato aberto (JSON ou banco SQLite). As listas também saem em planilha.</p></details>
       <details><summary>Encontrei um erro ou tenho uma sugestão.</summary><p>Conte em <a href="{{REPO}}/issues">Issues, no GitHub</a>. Não envie dados de membros: descreva só o que aconteceu.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="oferta" id="oferta">
+  <div class="caixa">
+    <div class="texto">
+      <h2>“De graça recebestes, de graça dai”</h2>
+      <p class="ref">Mateus 10.8</p>
+      <p>O Rol foi feito para servir. Ele é seu e da sua igreja, por inteiro e sem custo: usem à vontade.</p>
+      <p>Se o programa tem sido bênção na sua igreja e aliviado o trabalho do seu ministério, e você sentir no coração o desejo de participar desta obra, uma oferta de qualquer valor será recebida com alegria e gratidão. Ela ajuda a manter o Rol gratuito e em constante melhoria para outras igrejas.</p>
+      <p class="calmo">Ofertando ou não, o programa é o mesmo para todos. A sua oração também é uma oferta preciosa.</p>
+    </div>
+    <div class="nicho">
+      <h3>Oferta por Pix</h3>
+      <img src="img/pix.svg" width="208" height="208" loading="lazy" alt="Código QR do Pix para ofertas ao projeto Rol">
+      <p>Aponte a câmera do aplicativo do seu banco ou copie a chave:</p>
+      <code id="chave-pix">75c85a97-078c-4bf4-8e2c-d78bb8a27b97</code>
+      <button type="button" class="botao cheio" id="copiar-pix">Copiar chave Pix</button>
+      <p class="retorno" role="status"></p>
     </div>
   </div>
 </section>
@@ -178,7 +199,7 @@
   <div class="caixa">
     <a class="marca" href="#inicio" aria-label="Voltar ao início"><img src="img/rol.svg" width="44" height="44" alt=""><span>Rol</span></a>
     <p>Projeto independente, feito para servir às igrejas locais. Não é um produto oficial da Igreja Presbiteriana do Brasil.</p>
-    <nav aria-label="Links"><a href="{{REPO}}">Código no GitHub</a><a href="{{REPO}}/releases">Versões</a><a href="{{REPO}}/issues">Relatar um problema</a></nav>
+    <nav aria-label="Links"><a href="{{REPO}}">Código no GitHub</a><a href="{{REPO}}/releases">Versões</a><a href="{{REPO}}/issues">Relatar um problema</a><a href="#oferta">Oferta</a></nav>
   </div>
 </footer>
 <script src="site.js"></script>
