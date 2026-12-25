@@ -43,12 +43,12 @@
     "vite": "^7.0.0"
   },
   "main": "electron/main.js",
-  "author": "SDG",
+  "author": "Rev. Bruno Maciel",
   "license": "SEE LICENSE IN LICENSE",
   "build": {
     "appId": "br.sdg.rol",
     "productName": "Rol",
-    "copyright": "SDG",
+    "copyright": "© 2026 Rev. Bruno Maciel",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -110,7 +110,7 @@
       "category": "Office",
       "icon": "build/icon.png",
       "synopsis": "Rol de membros da igreja local (IPB)",
-      "maintainer": "SDG",
+      "maintainer": "Rev. Bruno Maciel",
       "artifactName": "${productName}-${version}-linux.${ext}",
       "syncDesktopName": true
     },

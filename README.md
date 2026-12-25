@@ -414,6 +414,6 @@ Os prazos (carências, mandatos, aviso, validade de carta e fração de quórum)
 
 ## Licença
 
-© 2026 Bruno Maciel (SDG). **Todos os direitos reservados.**
+© 2026 Rev. Bruno Maciel. **Todos os direitos reservados.**
 
 O uso do programa é gratuito, em quantos computadores e igrejas for preciso, e o instalador original pode ser repassado sem alterações. O código está visível para consulta, mas **não é de código aberto**: copiar, adaptar, reutilizar ou redistribuir qualquer parte dele depende de autorização prévia e por escrito do autor. Os componentes de terceiros seguem as próprias licenças. Leia o texto completo em [LICENSE](LICENSE); para pedir autorização, abra uma [issue](https://github.com/brunomaciel-arch/Rol/issues).
