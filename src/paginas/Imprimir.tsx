@@ -15,7 +15,7 @@ import { Botao } from '../components/ui';
 function usePagina(margem: string, paisagem: boolean) {
   useEffect(() => {
     const st = document.createElement('style');
-    st.textContent = `@page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: ${margem} } @media print { html, body, #root { height: auto !important; background: #fff !important } }`;
+    st.textContent = `@page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: ${margem}; background: #fff } @media print { html, body, #root { height: auto !important; background: #fff !important } }`;
     document.head.appendChild(st);
     return () => st.remove();
   }, [margem, paisagem]);

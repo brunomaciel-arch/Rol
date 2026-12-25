@@ -5,6 +5,7 @@ import { CartaoSenha, PedirSenha } from '../components/Senha';
 import { useApp, useDados, useToast } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
 import { Botao, Cabecalho, Campo, Cartao, Dialogo, Entrada, Selo } from '../components/ui';
+import { Aparencia } from '../components/Aparencia';
 import { Atualizacoes, ChaveRecuperacao, RegistroErros, SegundaPasta } from '../components/Protecao';
 import { Link, useLocation } from 'react-router-dom';
 import { FileSpreadsheet } from 'lucide-react';
@@ -108,6 +109,7 @@ export function Configuracoes() {
             <Link to="/rol/importar" className="mt-4 inline-block"><Botao><FileSpreadsheet className="size-4" /> Importar planilha…</Botao></Link>
           </Cartao>
 
+          <Aparencia />
           <Atualizacoes />
           <RegistroErros />
         </div>

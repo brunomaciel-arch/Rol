@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import './index.css';
 import { ProvedorApp, ProvedorToast } from './lib/contexto';
 import { relatarErro } from './lib/api';
+import { iniciarTema } from './lib/tema';
 import { Layout } from './components/Layout';
 import { LimiteDeErro } from './components/Falha';
 import { Inicio } from './paginas/Inicio';
@@ -53,6 +54,8 @@ window.addEventListener('unhandledrejection', (e) => {
   if (r && typeof r.status === 'number' && r.status > 0 && r.status < 500) return;
   relatarErro('Interface (promessa)', e.reason);
 });
+
+iniciarTema();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -224,7 +224,7 @@ function Editor({ inicial, aoFechar, aoSalvar }: { inicial: Partial<Aconselhamen
           <div className="flex flex-wrap gap-4 text-sm text-chumbo-200">
             {(['membros', 'visitante', 'solto'] as const).map((v) => (
               <label key={v} className="flex cursor-pointer items-center gap-2">
-                <input type="radio" name="vinculo" checked={a.vinculo === v} onChange={() => set('vinculo', v)} className="accent-[#c5a059]" />
+                <input type="radio" name="vinculo" checked={a.vinculo === v} onChange={() => set('vinculo', v)} className="accent-ouro-500" />
                 {{ membros: 'Membros do rol', visitante: 'Visitante', solto: 'Nenhum (anotação solta)' }[v]}
               </label>
             ))}

@@ -5,7 +5,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PADRAO = { atualizacaoAutomatica: true };
+const PADRAO = { atualizacaoAutomatica: true, tema: 'padrao' };
 
 const arquivo = () => path.join(app.getPath('userData'), 'preferencias.json');
 

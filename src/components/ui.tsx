@@ -115,7 +115,7 @@ export function Caixa({ rotulo, checked, onChange, dica }: { rotulo: string; che
   const id = useId();
   return (
     <div className="flex items-start gap-2.5">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 cursor-pointer accent-[#c5a059]" />
+      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 cursor-pointer accent-ouro-500" />
       <label htmlFor={id} className="cursor-pointer text-sm text-chumbo-200">
         {rotulo}
         {dica && <span className="block text-[11px] text-chumbo-400">{dica}</span>}

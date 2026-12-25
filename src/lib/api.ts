@@ -25,6 +25,9 @@ declare global {
       registro: (acao: 'ler' | 'abrir' | 'salvar' | 'limpar') => Promise<{ caminho?: string; texto?: string; cancelado?: boolean; erro?: string }>;
       registrarErro: (info: { origem: string; mensagem: string; pilha?: string; tela?: string }) => Promise<void>;
       atualizacao: (acao: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar', extra?: { automatica?: boolean }) => Promise<EstadoAtualizacao & { erro?: string }>;
+      /** Tema de cores deste computador. */
+      tema?: () => string;
+      definirTema?: (tema: string) => Promise<void>;
       onAtualizacao: (fn: (e: EstadoAtualizacao) => void) => () => void;
       onNuvem?: (fn: (e: unknown) => void) => () => void;
     };

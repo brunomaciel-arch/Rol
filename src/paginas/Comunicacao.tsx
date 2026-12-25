@@ -238,8 +238,8 @@ export function Comunicacao() {
                           <Link to={`/membros/${l.id}`} className="text-chumbo-100 hover:text-ouro-300">{l.nome}</Link>
                           {l.casa && l.casa.length > 1 && <span className="block text-[11px] text-chumbo-500">{l.familia}: {l.casa.map((n) => n.split(' ')[0]).join(', ')}</span>}
                         </td>
-                        <td className={cx('py-1.5 pr-3 text-xs tabular-nums', !l.whatsapp && 'text-chumbo-600')}>{telefoneVisivel(l.whatsapp) || 'sem celular'}</td>
-                        <td className={cx('py-1.5 pr-3 text-xs', !l.email && 'text-chumbo-600')}>{l.email ?? '—'}</td>
+                        <td className={cx('py-1.5 pr-3 text-xs tabular-nums', !l.whatsapp && 'text-chumbo-500')}>{telefoneVisivel(l.whatsapp) || 'sem celular'}</td>
+                        <td className={cx('py-1.5 pr-3 text-xs', !l.email && 'text-chumbo-500')}>{l.email ?? '—'}</td>
                         <td className="py-1.5 text-xs text-chumbo-400">{l.bairro ?? '—'}</td>
                       </tr>
                     ))}

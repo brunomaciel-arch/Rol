@@ -31,6 +31,87 @@
   --color-ouro-900: #2a2316;
 }
 
+/* ------------------------------------------------------------------ temas
+   Trocam só os valores das cores; os nomes (carvão, chumbo, ouro) continuam os mesmos nas telas.
+   Texto com pelo menos 4,5:1 sobre os fundos em que aparece (WCAG AA). */
+:root {
+  --marca-1: #ecd7a4;
+  --marca-2: #c9a45c;
+  --marca-3: #9c7a38;
+}
+/* Também usado nas amostras: cada uma mostra as cores do próprio tema. */
+[data-tema='padrao'] {
+  --color-carvao-950: #0d0d0e;
+  --color-carvao-900: #121212;
+  --color-carvao-850: #161618;
+  --color-carvao-800: #18181b;
+  --color-carvao-750: #1e1e22;
+  --color-carvao-700: #26262b;
+  --color-chumbo-600: #34343a;
+  --color-chumbo-500: #85858e;
+  --color-chumbo-400: #9a9aa3;
+  --color-chumbo-300: #b4b4bc;
+  --color-chumbo-200: #d4d4d8;
+  --color-ouro-300: #e3c98f;
+  --color-ouro-400: #d4af37;
+  --color-ouro-500: #c5a059;
+  --color-ouro-600: #a8853f;
+  --color-ouro-900: #2a2316;
+  --brilho: #1e1a12;
+  --marca-1: #ecd7a4;
+  --marca-2: #c9a45c;
+  --marca-3: #9c7a38;
+}
+/* Verde institucional da Igreja Presbiteriana do Brasil (Pantone 350 C), escurecido, com dourado. */
+[data-tema='verde'] {
+  --color-carvao-950: #0a1a11;
+  --color-carvao-900: #0e2217;
+  --color-carvao-850: #11291c;
+  --color-carvao-800: #143021;
+  --color-carvao-750: #193a28;
+  --color-carvao-700: #25482f;
+  --color-chumbo-600: #3f6b4a;
+  --color-chumbo-500: #8fab98;
+  --color-chumbo-400: #a5bdad;
+  --color-chumbo-300: #bfd1c5;
+  --color-chumbo-200: #dce7df;
+  --color-ouro-300: #ecd59c;
+  --color-ouro-400: #e0bd55;
+  --color-ouro-500: #cfab62;
+  --color-ouro-600: #b08f48;
+  --color-ouro-900: #38361a;
+  --color-red-400: #ff8587;
+  --brilho: #1c3a2a;
+  --marca-1: #f2dfae;
+  --marca-2: #d3ae64;
+  --marca-3: #a88543;
+}
+/* “Church Blue” da Igreja da Escócia (#003057) nos cartões, com o branco da cruz de Santo André. */
+[data-tema='azul'] {
+  --color-carvao-950: #001a30;
+  --color-carvao-900: #00223f;
+  --color-carvao-850: #00294b;
+  --color-carvao-800: #003057;
+  --color-carvao-750: #083c68;
+  --color-carvao-700: #124a7a;
+  --color-chumbo-600: #33679a;
+  --color-chumbo-500: #8fb0cf;
+  --color-chumbo-400: #a6c1da;
+  --color-chumbo-300: #c0d4e6;
+  --color-chumbo-200: #dde8f2;
+  --color-ouro-300: #e6f0f9;
+  --color-ouro-400: #d3e5f5;
+  --color-ouro-500: #bcd7ee;
+  --color-ouro-600: #7ea9d0;
+  --color-ouro-900: #174f80;
+  --color-red-400: #ff9092;
+  --color-sky-400: #4fd0ff;
+  --brilho: #0a3a63;
+  --marca-1: #ffffff;
+  --marca-2: #d6e6f4;
+  --marca-3: #9dbfdd;
+}
+
 @layer base {
   html,
   body,
@@ -77,6 +158,7 @@
 @media print {
   @page {
     margin: 16mm 14mm;
+    background: #fff; /* sem isto, as margens saem da cor da janela */
   }
   body {
     background: #fff !important;

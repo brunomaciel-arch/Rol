@@ -147,7 +147,7 @@ export function Inicio() {
   const set = (k: keyof typeof VAZIO) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   return (
-    <div className="min-h-full bg-[radial-gradient(ellipse_at_top,_#1e1a12_0%,_#121212_55%)]">
+    <div className="min-h-full bg-[radial-gradient(ellipse_at_top,_var(--brilho)_0%,_var(--color-carvao-900)_55%)]">
       <div className="mx-auto max-w-5xl px-8 pt-16 pb-12">
         <div className="-mt-8 mb-6 flex min-h-9 justify-end">
           <ChipConta estado={nuvem} aoEntrar={() => setDialogoConta(true)} aoMudar={(e) => { setNuvem(e); carregar(); }} />

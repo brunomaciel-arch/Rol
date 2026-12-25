@@ -308,7 +308,7 @@ function TabelaHmt({ g, rel, valores, tot, ajustado, aoMudar, aoRestaurar }: { g
                     <RotateCcw className="size-3" /> ajustado (Rol: {hmt(rel.calculados[c.id]).t})
                   </button>
                 ) : (
-                  <span className="flex items-center gap-1 text-chumbo-600"><Database className="size-3" /> do Rol</span>
+                  <span className="flex items-center gap-1 text-chumbo-500"><Database className="size-3" /> do Rol</span>
                 )}
               </td>
             </tr>
@@ -332,7 +332,7 @@ function CampoValor({ c, v, todos, tot, rel, ajustado, aoMudar, aoRestaurar }: {
     ajustado ? (
       <button onClick={aoRestaurar} className="ml-2 inline-flex items-center gap-1 text-[11px] text-amber-300 hover:text-amber-200"><RotateCcw className="size-3" /> ajustado · voltar ao Rol ({valorTexto(c, rel.calculados, tot) || '—'})</button>
     ) : (
-      <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-chumbo-600"><Database className="size-3" /> do Rol</span>
+      <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-chumbo-500"><Database className="size-3" /> do Rol</span>
     )
   ) : null;
   const rotulo = <>{c.rotulo}{marca}</>;

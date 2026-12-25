@@ -528,7 +528,7 @@ function Revisao({ id, aoFechar, aoResolver }: { id: number | null; aoFechar: ()
                         <tr key={x.campo} className="cursor-pointer hover:bg-carvao-750" onClick={() => setCampos((s) => { const n = new Set(s); if (n.has(x.campo)) n.delete(x.campo); else n.add(x.campo); return n; })}>
                           <td className="px-4 py-1.5"><input type="checkbox" readOnly checked={campos.has(x.campo)} className="accent-ouro-500" /></td>
                           <td className="px-2 py-1.5 text-chumbo-400">{x.rotulo}</td>
-                          <td className={cx('px-2 py-1.5', x.vazio ? 'text-chumbo-600 italic' : 'text-chumbo-300', campos.has(x.campo) && !x.vazio && 'line-through opacity-60')}>{x.vazio ? 'vazio' : mostrar(x.campo, x.atual)}</td>
+                          <td className={cx('px-2 py-1.5', x.vazio ? 'text-chumbo-500 italic' : 'text-chumbo-300', campos.has(x.campo) && !x.vazio && 'line-through opacity-60')}>{x.vazio ? 'vazio' : mostrar(x.campo, x.atual)}</td>
                           <td className={cx('px-2 py-1.5', campos.has(x.campo) ? 'text-ouro-200' : 'text-chumbo-400')}>{mostrar(x.campo, x.novo)}</td>
                         </tr>
                       ))}

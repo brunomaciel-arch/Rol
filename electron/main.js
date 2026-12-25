@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { migrarPastaAntiga, pastaDefinida } from '../server/caminho-dados.js';
 import { configurarAtualizacao, estadoAtualizacao, instalarAtualizacao, verificarAtualizacao } from './atualizacao.js';
 import { lerPreferencias, salvarPreferencias } from './preferencias.js';
+import { TEMAS, temaValido } from './temas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.join(__dirname, '..');
@@ -327,6 +328,17 @@ function registrarIpc() {
     return { caminho: escolha.filePath };
   });
 
+  // ---- tema de cores (opção do programa, não da igreja)
+  ipcMain.on('tema', (evento) => {
+    evento.returnValue = temaValido(lerPreferencias().tema);
+  });
+  ipcMain.handle('definir-tema', (evento, tema) => {
+    if (!deConfianca(evento)) return;
+    const t = temaValido(tema);
+    salvarPreferencias({ tema: t });
+    janela?.setBackgroundColor(TEMAS[t]);
+  });
+
   // ---- atualização automática
   ipcMain.handle('atualizacao', async (evento, { acao, automatica } = {}) => {
     if (!deConfianca(evento)) return { erro: 'Origem não permitida.' };
@@ -363,7 +375,7 @@ function criarJanela() {
     minHeight: 700,
     title: 'Rol',
     icon: ICONE,
-    backgroundColor: '#121212',
+    backgroundColor: TEMAS[temaValido(lerPreferencias().tema)],
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('secretaria', {
   registrarErro: (info) => ipcRenderer.invoke('registrar-erro', info),
   /** Atualização: 'estado' | 'verificar' | 'instalar' | 'pagina' | 'configurar'. */
   atualizacao: (acao, extra) => ipcRenderer.invoke('atualizacao', { acao, ...(extra || {}) }),
+  /** Tema de cores deste computador (lido antes de desenhar a tela, por isso síncrono). */
+  tema: () => ipcRenderer.sendSync('tema'),
+  definirTema: (tema) => ipcRenderer.invoke('definir-tema', tema),
   /** Mudanças no estado da nuvem (sincronização, conflito, quem mais está com a igreja aberta). */
   onNuvem: (fn) => {
     const ouvir = (_e, estado) => fn(estado);

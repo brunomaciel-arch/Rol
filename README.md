@@ -120,6 +120,12 @@ Contas (caixa, bancos, aplicações) com saldo inicial; receitas, despesas e tra
 
 Na *Área pastoral → Aconselhamentos*, protegida pela senha do gabinete: anotações em **esboço** (em preparo) ou **efetuadas** (já realizadas), ligadas a um ou mais membros do rol (ex.: um casal), a um visitante ou "soltas"; tema, conselheiro, anotações, encaminhamentos e próximo encontro. O aconselhamento efetuado entra no **histórico do membro** (ficha → *Cuidado pastoral → Aconselhamentos*, só com o gabinete aberto) e, se o conselheiro for ministro, conta nos atos pastorais **sem nome e sem assunto**. A ficha mostra também o **histórico completo de visitas** (plano de visitação e atos pastorais de visita).
 
+## Temas
+
+**Configurações → Aparência**: *Grafite e ouro* (padrão), *Verde presbiteriano* (verde institucional da IPB, Pantone 350 C, com dourado) e *Azul da Escócia* (“Church Blue” da Igreja da Escócia, #003057, com o branco da cruz de Santo André). É uma opção do computador, guardada com as preferências do programa, e não altera documentos impressos.
+
+![Temas verde e azul](docs/imagens/temas.png)
+
 ## Acessibilidade e desempenho
 
 - Contraste mínimo de 4,5:1 (WCAG AA) em todo texto; conferido com axe-core nas telas principais (0 violações A/AA).
@@ -185,6 +191,7 @@ Em **Configurações e backup**: chave de recuperação, segunda pasta de backup
 electron/main.js           janela, protocolo interno app:// e canais IPC (dados, exportar, salvar, PDF, registro, atualização)
 electron/atualizacao.js    atualização automática pelas Releases do GitHub (electron-updater; aviso na versão portátil)
 electron/preferencias.js   preferências do programa (não de igreja): procurar atualizações ao abrir
+electron/temas.js          nomes dos temas e fundo da janela (as cores ficam em src/index.css)
 electron/preload.cjs       ponte mínima entre a janela e o processo principal
 scripts/dev.mjs            npm run dev: compilação contínua da interface + Electron (sem servidor)
 scripts/seed.mjs           npm run seed (roda com o Node embutido no Electron)
@@ -250,6 +257,7 @@ tests/v12.test.js          3 cenários (famílias e plano de visitação, lista 
 tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
 tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada, anexos)
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
+tests/temas.test.js        2 cenários (nomes aceitos, contraste do texto em cada tema)
 tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 
