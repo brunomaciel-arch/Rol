@@ -6,6 +6,7 @@
 :root {
   color-scheme: dark;
   --carvao: #121212; --fundo: #0d0d0e; --placa: #1b1b1e; --fio: #34343a;
+  --sombra: rgb(0 0 0 / .28); /* escurece a faixa sem esconder a marca d'água */
   --texto: #d4d4d8; --claro: #fafafa; --calmo: #a9a9b2;
   --ouro: #c5a059; --ouro-claro: #e3c98f; --tinta: #1c1609;
   --titulo: Cormorant, 'Cormorant Garamond', Georgia, serif;
@@ -39,6 +40,9 @@ ul { list-style: none; }
 .linha:hover { border-color: var(--ouro-claro); }
 .pequeno { min-height: 44px; padding: 0 16px; font-size: 15px; gap: 8px; }
 
+/* marca d'água: fica parada ao fundo enquanto a página rola */
+.agua { position: fixed; inset: 0; z-index: -1; display: grid; place-items: center; overflow: hidden; font: 600 min(43vw, 92vh)/.8 var(--titulo); letter-spacing: .02em; color: var(--ouro); opacity: .06; pointer-events: none; user-select: none; }
+
 /* topo */
 .topo { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 10px max(20px, calc((100vw - 1180px) / 2)); background: rgb(13 13 14 / .94); border-bottom: 1px solid #26262b; }
 .marca { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font: 600 30px/1 var(--titulo); color: var(--claro); text-decoration: none; margin-right: auto; }
@@ -47,7 +51,7 @@ ul { list-style: none; }
 .topo nav a:hover { color: var(--ouro-claro); }
 
 /* abertura: o arco da marca vira o portal da página */
-.abertura { position: relative; isolation: isolate; overflow: clip; background: var(--fundo); padding: clamp(56px, 8vw, 104px) 20px 0; }
+.abertura { position: relative; isolation: isolate; overflow: clip; background: var(--sombra); padding: clamp(56px, 8vw, 104px) 20px 0; }
 .portal { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; max-width: none; }
 .chamada { max-width: 720px; margin-inline: auto; text-align: center; }
 .cruz { height: clamp(66px, 7vw, 88px); margin: 0 auto clamp(20px, 2.6vw, 30px); }
@@ -91,6 +95,8 @@ h1 { font-size: clamp(40px, 5.4vw, 64px); line-height: 1.02; letter-spacing: -.0
 /* papéis: faixa dourada, folhas brancas */
 .papeis { background: var(--ouro); color: var(--tinta); overflow: clip; }
 .papeis h2 { color: var(--tinta); }
+.papeis { position: relative; isolation: isolate; }
+.papeis::before { content: 'SDG' / ''; position: absolute; z-index: -1; right: 2%; top: -.08em; font: 600 clamp(200px, 30vw, 430px)/.9 var(--titulo); color: var(--tinta); opacity: .07; }
 .papeis .caixa { padding-block: clamp(56px, 7vw, 92px) 0; }
 .papeis .texto { display: grid; gap: 14px 48px; align-items: end; }
 .papeis .texto p { max-width: 44ch; font-size: 18px; }
@@ -106,7 +112,7 @@ h1 { font-size: clamp(40px, 5.4vw, 64px); line-height: 1.02; letter-spacing: -.0
 /* manual */
 .duas { display: grid; gap: 40px; }
 @media (min-width: 900px) { .duas { grid-template-columns: 5fr 7fr; gap: 72px; } }
-.manual { background: var(--fundo); padding: clamp(64px, 8vw, 112px) 0; }
+.manual { background: var(--sombra); padding: clamp(64px, 8vw, 112px) 0; }
 .manual .texto p { margin-top: 18px; color: var(--calmo); }
 .manual dl > div { display: grid; gap: 2px 24px; padding: 16px 0; border-top: 1px solid var(--fio); }
 .manual dl > div:last-child { border-bottom: 1px solid var(--fio); }
@@ -126,7 +132,7 @@ h1 { font-size: clamp(40px, 5.4vw, 64px); line-height: 1.02; letter-spacing: -.0
 @media (min-width: 960px) { .garantias { grid-template-columns: 380px 1fr 1fr; align-content: space-evenly; } .garantias .maior { grid-column: 1; grid-row: 1 / 3; } .garantias > div:not(.maior) { padding-top: 34px; } }
 
 /* baixar */
-.baixar { background: var(--fundo); border-top: 1px solid #26262b; padding: clamp(64px, 8vw, 112px) 0; }
+.baixar { background: var(--sombra); border-top: 1px solid #26262b; padding: clamp(64px, 8vw, 112px) 0; }
 .baixar .duas { align-items: start; }
 @media (min-width: 900px) { .baixar .duas { grid-template-columns: 7fr 5fr; } }
 .arquivos { margin-top: 28px; display: grid; gap: 10px; }
@@ -158,7 +164,7 @@ em { font-style: normal; color: var(--claro); font-weight: 500; }
 .duvidas details p { padding: 0 40px 22px 0; color: var(--calmo); }
 
 /* oferta: a mesma forma do arco da marca, como um nicho */
-.oferta { background: radial-gradient(90% 80% at 78% 45%, #2a2316, var(--fundo) 70%); padding: clamp(64px, 8vw, 112px) 0; }
+.oferta { background: radial-gradient(90% 80% at 78% 45%, rgb(197 160 89 / .15), var(--sombra) 70%); padding: clamp(64px, 8vw, 112px) 0; }
 .oferta .caixa { display: grid; gap: 48px; align-items: center; }
 .oferta .texto { max-width: 60ch; }
 .oferta .texto p { margin-top: 18px; }
@@ -173,7 +179,7 @@ em { font-style: normal; color: var(--claro); font-weight: 500; }
 .nicho .retorno { min-height: 1.5em; color: var(--ouro-claro); }
 @media (min-width: 900px) { .oferta .caixa { grid-template-columns: 1fr 400px; gap: 72px; } }
 
-footer { background: var(--fundo); border-top: 3px solid var(--ouro); padding: 44px 0 52px; font-size: 15px; }
+footer { background: var(--sombra); border-top: 3px solid var(--ouro); padding: 44px 0 52px; font-size: 15px; }
 footer .caixa { display: grid; gap: 20px 48px; align-items: center; }
 footer p { color: var(--calmo); max-width: 56ch; }
 footer nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
