@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Rol, secretaria da igreja presbiteriana</title>
+<meta name="description" content="Programa gratuito para Windows e Linux: rol de membros, atas do Conselho, ofícios, visitação, tesouraria e relatório ao Presbitério. Funciona sem internet, com os dados cifrados.">
+<meta name="theme-color" content="#121212">
+<link rel="canonical" href="{{SITE}}">
+<link rel="icon" href="img/rol.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/rol-180.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Rol, secretaria da igreja presbiteriana">
+<meta property="og:description" content="Membros, atas do Conselho, ofícios, tesouraria e relatório ao Presbitério num programa gratuito que funciona sem internet.">
+<meta property="og:url" content="{{SITE}}">
+<meta property="og:image" content="{{SITE}}img/previa.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fontes/cormorant-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Rol","applicationCategory":"BusinessApplication","operatingSystem":"Windows, Linux","softwareVersion":"{{VERSAO}}","inLanguage":"pt-BR","url":"{{SITE}}","downloadUrl":"{{REPO}}/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}}</script>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <a class="marca" href="#inicio" aria-label="Rol, início"><img src="img/rol.svg" width="36" height="36" alt=""><span>Rol</span></a>
+  <nav aria-label="Seções">
+    <a href="#recursos">Recursos</a>
+    <a href="#seguranca">Segurança</a>
+    <a href="#baixar">Baixar</a>
+    <a href="#duvidas">Dúvidas</a>
+  </nav>
+  <a class="botao linha pequeno" href="{{REPO}}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh"/></svg>GitHub</a>
+</header>
+
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+  <symbol id="baixa" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 3v9.5m0 0 4-4m-4 4-4-4M3.5 16.5h13"/></symbol>
+</svg>
+
+<main id="conteudo">
+<section class="abertura" id="inicio">
+  <svg class="portal" viewBox="0 0 1200 1100" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="luz" cx="50%" cy="42%" r="55%"><stop offset="0" stop-color="#c9a45c" stop-opacity=".2"/><stop offset=".6" stop-color="#c9a45c" stop-opacity=".05"/><stop offset="1" stop-color="#c9a45c" stop-opacity="0"/></radialGradient>
+      <linearGradient id="fio" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd7a4"/><stop offset=".5" stop-color="#c9a45c"/><stop offset="1" stop-color="#9c7a38" stop-opacity=".25"/></linearGradient>
+    </defs>
+    <path fill="url(#luz)" d="M170 1100V640A650 650 0 0 1 600 28A650 650 0 0 1 1030 640V1100Z"/>
+    <g fill="none" stroke="url(#fio)">
+      <path stroke-width="3" d="M170 1100V640A650 650 0 0 1 600 28A650 650 0 0 1 1030 640V1100"/>
+      <path stroke-width="1.5" opacity=".6" d="M146 1100V640A675 675 0 0 1 600 -4A675 675 0 0 1 1054 640V1100"/>
+      <path stroke-width="1.5" opacity=".4" d="M104 1100V640A718 718 0 0 1 600 -56A718 718 0 0 1 1096 640V1100"/>
+      <path stroke-width="1.5" opacity=".22" d="M44 1100V640A780 780 0 0 1 600 -130A780 780 0 0 1 1156 640V1100"/>
+    </g>
+  </svg>
+
+  <div class="chamada">
+    <svg class="cruz" viewBox="312 250 400 640" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#ecd7a4"/><stop offset=".45" stop-color="#c9a45c"/><stop offset="1" stop-color="#9c7a38"/></linearGradient></defs><path fill="url(#ouro)" d="M480 290a32 32 0 0 1 64 0V408H640a32 32 0 0 1 0 64H544V812H480V472H384a32 32 0 0 1 0-64H480Z"/><path fill="none" stroke="#c9a45c" stroke-width="14" stroke-linecap="round" d="M332 820H692"/><path fill="none" stroke="#c9a45c" stroke-opacity=".5" stroke-width="12" stroke-linecap="round" d="M392 876H632"/></svg>
+    <h1>A secretaria da igreja presbiteriana em ordem</h1>
+    <p class="linha-fina">Membros, atas do Conselho, ofícios, tesouraria e relatório ao Presbitério num só programa. É gratuito e funciona sem internet.</p>
+    <div class="acoes">
+      <a class="botao cheio" id="principal" data-arquivo="instalador" href="{{URL_INSTALADOR}}"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#baixa"/></svg><span data-rotulo>Baixar para Windows</span></a>
+      <a class="botao linha" href="{{REPO}}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#gh"/></svg>Ver no GitHub</a>
+    </div>
+    <p class="versao">Versão <b data-versao>{{VERSAO}}</b>, publicada em <span data-data>{{DATA}}</span></p>
+    <p class="outros">Também para <a id="alternativo" data-arquivo="linux" href="{{URL_LINUX}}">Linux</a> e em <a data-arquivo="portatil" href="{{URL_PORTATIL}}">versão portátil</a>, sem instalar</p>
+    <p class="no-celular" hidden>O Rol roda no computador. <button type="button" id="enviar">Enviar o link para o computador</button></p>
+  </div>
+
+  <figure class="janela">
+    <img src="img/painel.webp" srcset="img/painel-960.webp 960w, img/painel.webp 1600w" sizes="(min-width:1200px) 1040px, (max-width:760px) 130vw, 92vw" width="1600" height="1000" alt="Painel do Rol: números do rol de membros, pendências do Conselho e próximos aniversários" fetchpriority="high">
+  </figure>
+</section>
+
+<section class="recursos" id="recursos">
+  <div class="caixa">
+    <h2>O trabalho da secretaria, do rol ao relatório</h2>
+    <p class="abre">O que você registra numa tela já aparece na outra: a recepção de um membro entra na ata, na ficha dele e no relatório do ano.</p>
+    <div class="passeio">
+      <article><h3>Rol de membros</h3><p>Comungantes, não comungantes e rol separado. A situação de cada pessoa vem do histórico dela, e a família fica ligada entre as fichas.</p><img loading="lazy" src="img/rol.webp" width="1600" height="1000" alt="Lista de membros com situação, data de admissão e telefone"></article>
+      <article><h3>Atas do Conselho</h3><p>Preencha presenças, assuntos e resoluções. O texto sai pronto, com linhas numeradas e notas de rodapé, e a ata lavrada não muda mais.</p><img loading="lazy" src="img/ata.webp" width="1600" height="1000" alt="Edição de uma ata, com os dados da reunião à esquerda e o texto gerado à direita"></article>
+      <article><h3>Ofícios e documentos</h3><p>Ofícios, requerimentos e comunicados com papel timbrado e numeração do ano. Os documentos recebidos ficam guardados e vão para o expediente da ata.</p><img loading="lazy" src="img/oficio.webp" width="1600" height="1000" alt="Requerimento em edição, com a folha pronta ao lado"></article>
+      <article><h3>Oficiais e assembleias</h3><p>Mandatos de pastores, presbíteros e diáconos, com aviso antes do fim. Para a assembleia, a lista de votantes, os elegíveis e o quórum.</p><img loading="lazy" src="img/governo.webp" width="1600" height="1000" alt="Oficiais em exercício, com o prazo de cada mandato e o quórum do Conselho"></article>
+      <article><h3>Visitação e área pastoral</h3><p>Quais famílias precisam de visita, quem é o responsável por cada uma e a agenda da semana. Os atos pastorais formam o relatório do pastor.</p><img loading="lazy" src="img/visitacao.webp" width="1600" height="1000" alt="Plano de visitação com as famílias por prioridade"></article>
+      <article><h3>Tesouraria</h3><p>Dízimos, ofertas, despesas e balancete do mês, protegidos por uma senha separada. No fim do ano, os valores seguem para o relatório.</p><img loading="lazy" src="img/tesouraria.webp" width="1600" height="1000" alt="Resumo da tesouraria, com saldo, receitas e despesas por mês"></article>
+      <article><h3>Relatório ao Presbitério</h3><p>As estatísticas do ano já vêm calculadas, no modelo da IPB. Você confere, ajusta o que for preciso e imprime.</p><img loading="lazy" src="img/relatorio.webp" width="1600" height="1000" alt="Relatório anual ao Presbitério em preenchimento"></article>
+    </div>
+    <p class="nota">Todas as telas mostram uma igreja de demonstração, com nomes e dados fictícios.</p>
+  </div>
+</section>
+
+<section class="papeis">
+  <div class="caixa">
+    <div class="texto">
+      <h2>Papéis prontos para assinar</h2>
+      <p>Atas, ofícios, declarações, cartas de transferência e relatórios saem em PDF, formatados para folha A4.</p>
+    </div>
+    <ul>
+      <li><img loading="lazy" src="img/papel-ata.webp" width="794" height="1123" alt="Primeira folha de uma ata lavrada"><span>Ata lavrada</span></li>
+      <li><img loading="lazy" src="img/papel-oficio.webp" width="794" height="1123" alt="Ofício ao Presbitério"><span>Ofício</span></li>
+      <li><img loading="lazy" src="img/papel-declaracao.webp" width="794" height="1123" alt="Declaração de membro"><span>Declaração de membro</span></li>
+      <li><img loading="lazy" src="img/papel-relatorio.webp" width="794" height="1123" alt="Relatório anual ao Presbitério"><span>Relatório anual</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="manual">
+  <div class="caixa duas">
+    <div class="texto">
+      <h2>As regras vêm do Manual Presbiteriano</h2>
+      <p>Prazos, quóruns e formas de admissão seguem a Constituição da IPB (CI), o Código de Disciplina, o modelo de Estatuto e o regulamento de atas. O Rol mostra o artigo ao lado de cada regra, para você conferir.</p>
+    </div>
+    <dl>
+      <div><dt>CI, arts. 12 a 17</dt><dd>Classifica os membros e registra cada forma de admissão</dd></div>
+      <div><dt>CI, arts. 21 e 22</dt><dd>Controla os seis meses de validade da carta de transferência</dd></div>
+      <div><dt>CI, art. 54</dt><dd>Conta os cinco anos de mandato e avisa três meses antes</dd></div>
+      <div><dt>Estatuto, arts. 16 a 21</dt><dd>Calcula votantes, quórum e maioria da assembleia</dd></div>
+      <div><dt>Regulamento de atas</dt><dd>Numera folhas e notas; correção só por auto, depois de lavrada</dd></div>
+      <div><dt>CI, art. 68</dt><dd>Reúne o relatório anual do Conselho ao Presbitério</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="seguranca" id="seguranca">
+  <div class="caixa">
+    <h2>Os dados da igreja ficam com a igreja</h2>
+    <div class="garantias">
+      <div class="maior"><h3>Tudo cifrado, com senha</h3><p>Cada igreja é um arquivo que só abre com a senha dela. O Rol também gera uma chave de recuperação, para o Conselho guardar em outro lugar.</p><p class="aviso">Guarde bem as duas. Sem a senha e sem a chave, ninguém consegue abrir os dados, nem quem fez o programa.</p></div>
+      <div><h3>Funciona sem internet</h3><p>Os dados ficam no computador da secretaria. A internet só é usada para procurar atualizações e para a nuvem, se você ligar.</p></div>
+      <div><h3>Nuvem opcional</h3><p>Para usar a mesma igreja em mais de um computador. O arquivo sai do seu computador já cifrado.</p></div>
+      <div><h3>Áreas reservadas</h3><p>A tesouraria e os aconselhamentos do pastor têm senha própria. Quem tem só a senha da igreja não os lê.</p></div>
+      <div><h3>Cópias automáticas</h3><p>Uma cópia por dia no computador e outra em pendrive, HD externo ou pasta sincronizada, à sua escolha.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="baixar" id="baixar">
+  <div class="caixa duas">
+    <div>
+      <h2>Baixar o Rol</h2>
+      <p class="abre">Versão <b data-versao>{{VERSAO}}</b>, de <span data-data>{{DATA}}</span>. Gratuito, para quantos computadores precisar.</p>
+      <ul class="arquivos">
+        <li><a data-arquivo="instalador" href="{{URL_INSTALADOR}}"><b>Windows, instalador</b><span>Recomendado. Atualiza sozinho.</span><i data-tamanho="instalador">{{TAM_INSTALADOR}}</i><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#baixa"/></svg></a></li>
+        <li><a data-arquivo="portatil" href="{{URL_PORTATIL}}"><b>Windows, portátil</b><span>Um arquivo só, sem instalar. Avisa quando há versão nova.</span><i data-tamanho="portatil">{{TAM_PORTATIL}}</i><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#baixa"/></svg></a></li>
+        <li><a data-arquivo="linux" href="{{URL_LINUX}}"><b>Linux, AppImage</b><span>Dê permissão de execução e abra. Atualiza sozinho.</span><i data-tamanho="linux">{{TAM_LINUX}}</i><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#baixa"/></svg></a></li>
+      </ul>
+      <p class="mais"><a href="{{REPO}}/releases/latest">O que mudou nesta versão</a><a href="{{REPO}}/releases">Versões anteriores</a></p>
+    </div>
+    <div>
+      <h3>Como começar no Windows</h3>
+      <ol>
+        <li><b>Abra o arquivo baixado.</b> O Windows pode mostrar “O Windows protegeu o computador”, porque o Rol ainda não tem assinatura digital paga. Clique em <em>Mais informações</em> e em <em>Executar assim mesmo</em>.</li>
+        <li><b>Crie a sua igreja.</b> A senha e a chave de recuperação aparecem uma única vez. Anote as duas antes de continuar.</li>
+        <li><b>Traga os membros.</b> Importe uma planilha do Excel, cadastre um a um ou envie o formulário para cada família preencher.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="duvidas" id="duvidas">
+  <div class="caixa duas">
+    <h2>Dúvidas comuns</h2>
+    <div>
+      <details><summary>O Rol é pago?</summary><p>Não. Todas as funções são gratuitas e não há limite de membros, computadores ou igrejas.</p></details>
+      <details><summary>Funciona em Mac ou no celular?</summary><p>Ainda não. O programa roda no Windows e no Linux. Pelo celular, os membros podem preencher o formulário de cadastro que a secretaria envia.</p></details>
+      <details><summary>Esqueci a senha da igreja. E agora?</summary><p>Na tela inicial, escolha <em>Esqueci a senha</em> e use a chave de recuperação. Se outra pessoa estiver com a igreja aberta, ela pode ver a senha em <em>Configurações</em>. Sem nenhuma das duas, os dados não podem ser recuperados.</p></details>
+      <details><summary>Como recebo as atualizações?</summary><p>O instalador do Windows e o AppImage do Linux procuram versões novas ao abrir e avisam quando a atualização está pronta. A versão portátil avisa e abre a página para baixar.</p></details>
+      <details><summary>Posso levar os dados para outro sistema?</summary><p>Sim. Com a senha da igreja, você exporta tudo em formato aberto (JSON ou banco SQLite). As listas também saem em planilha.</p></details>
+      <details><summary>Encontrei um erro ou tenho uma sugestão.</summary><p>Conte em <a href="{{REPO}}/issues">Issues, no GitHub</a>. Não envie dados de membros: descreva só o que aconteceu.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="caixa">
+    <a class="marca" href="#inicio" aria-label="Voltar ao início"><img src="img/rol.svg" width="44" height="44" alt=""><span>Rol</span></a>
+    <p>Projeto independente, feito para servir às igrejas locais. Não é um produto oficial da Igreja Presbiteriana do Brasil.</p>
+    <nav aria-label="Links"><a href="{{REPO}}">Código no GitHub</a><a href="{{REPO}}/releases">Versões</a><a href="{{REPO}}/issues">Relatar um problema</a></nav>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

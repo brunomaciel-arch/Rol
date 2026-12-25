@@ -16,6 +16,7 @@
     "seed": "node scripts/seed.mjs",
     "test": "node scripts/test.mjs",
     "typecheck": "tsc --noEmit",
+    "site": "node scripts/site.mjs",
     "nuvem:publicar": "node scripts/publicar-nuvem.mjs",
     "test:nuvem": "npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-rol \"node --test tests-nuvem/*.test.mjs\""
   },

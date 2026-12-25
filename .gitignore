@@ -22,3 +22,6 @@ hosting/public/cadastro/
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# Gerado por npm run site
+_site/
