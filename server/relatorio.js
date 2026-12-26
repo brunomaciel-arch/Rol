@@ -13,6 +13,7 @@ import { derivarEstado, eventosValidos } from './regras/situacao.js';
 import { TIPOS } from './regras/catalogo.js';
 import { hojeISO } from './regras/datas.js';
 import { familias } from './visitacao.js';
+import { matriculados, temClasses } from './ebd.js';
 
 const hmt = (id, rotulo, dica) => ({ id, rotulo, tipo: 'hmt', auto: true, dica });
 const num = (id, rotulo, dica, auto = false) => ({ id, rotulo, tipo: 'numero', auto, dica });
@@ -292,19 +293,20 @@ export function referencias(ano) {
   return { inicio: `${ano}-01-01`, fim, fimAnterior: `${ano - 1}-12-31`, emCurso: `${ano}-12-31` > hoje };
 }
 
-export function calcular(ano) {
+/** Pessoas e lançamentos lidos uma vez, para calcular vários anos seguidos. */
+export const baseRol = () => ({ c: regras(), eventos: eventosPorPessoa(), pessoas: db().prepare('SELECT * FROM pessoas').all() });
+
+/** Rol no fim do ano e do anterior, admissões e demissões por forma, e a lista de quem entrou e saiu. */
+export function movimentoRol(ano, { c, eventos, pessoas } = baseRol()) {
   const { inicio, fim, fimAnterior } = referencias(ano);
-  const c = regras();
   const v = {};
   for (const [id, campo] of CAMPOS) if (campo.tipo === 'hmt') v[id] = vazio();
-
-  // ---- Rol: posições no fim de cada ano e movimento do ano
-  const eventos = eventosPorPessoa();
-  const pessoas = db().prepare('SELECT * FROM pessoas').all();
+  const pessoasDoAno = [];
+  const restauracoes = vazio();
   let transcricoes = 0;
-  let restauracoesNoRol = 0;
   for (const p of pessoas) {
     const evs = eventos.get(p.id) ?? [];
+    if (!evs.length) continue;
     for (const [ref, com, nc] of [[fimAnterior, 'com_anterior', 'nc_anterior'], [fim, 'com_atual', 'nc_atual']]) {
       const e = derivarEstado(p, evs, c, ref);
       if (!e.noRol) continue;
@@ -320,6 +322,7 @@ export function calcular(ano) {
       const t = TIPOS[ev.tipo];
       if (!t) return;
       const antes = derivarEstado(p, validos.slice(0, i), c, ev.data);
+      const anotar = (sentido) => pessoasDoAno.push({ id: p.id, nome: p.nome, genero: p.genero, nascimento: p.nascimento, tipo: ev.tipo, rotulo: t.rotulo, data: ev.data, sentido });
       if (t.grupo === 'admissao') {
         if (t.estatistica === false) {
           transcricoes++;
@@ -327,17 +330,34 @@ export function calcular(ano) {
         }
         if (ADM_COM[ev.tipo]) {
           somar(v[`adm_com_${ADM_COM[ev.tipo]}`], p.genero);
-          if (ev.tipo === 'restauracao' && antes.noRol) restauracoesNoRol++;
+          if (ev.tipo === 'restauracao' && antes.noRol) somar(restauracoes, p.genero);
           // Não comungante que professa a fé sai do rol de menores (CI art. 24 d).
           if (antes.noRol && antes.rol === 'nao_comungante' && ['profissao_fe', 'profissao_fe_batismo'].includes(ev.tipo)) somar(v.dem_nc_profissao, p.genero);
-        } else if (ADM_NC[ev.tipo]) somar(v[`adm_nc_${ADM_NC[ev.tipo]}`], p.genero);
+          // Quem já estava no rol (menor que professa a fé, afastado restaurado) não é gente nova.
+          anotar(antes.noRol ? 'interna' : 'entrada');
+        } else if (ADM_NC[ev.tipo]) {
+          somar(v[`adm_nc_${ADM_NC[ev.tipo]}`], p.genero);
+          anotar('entrada');
+        }
       } else if (DEM[ev.tipo] && antes.noRol) {
         const rol = antes.rol === 'comungante' ? 'com' : 'nc';
         const motivo = DEM[ev.tipo] === 'ordenacao' && rol === 'nc' ? 'transferencia' : DEM[ev.tipo];
         somar(v[`dem_${rol}_${motivo}`], p.genero);
+        anotar('saida');
       }
     });
   }
+  return { valores: v, transcricoes, restauracoes, pessoas: pessoasDoAno.sort((a, b) => (a.data < b.data ? -1 : 1)) };
+}
+
+export function calcular(ano) {
+  const { inicio, fim, fimAnterior } = referencias(ano);
+  const base = baseRol();
+  const { c, pessoas } = base;
+  const rol = movimentoRol(ano, base);
+  const v = rol.valores;
+  const transcricoes = rol.transcricoes;
+  const restauracoesNoRol = rol.restauracoes.t;
 
   // ---- Liderança formal (na data de referência)
   const oficios = oficiosDetalhados(fim);
@@ -359,10 +379,12 @@ export function calcular(ano) {
                     AND (inicio IS NULL OR inicio <= ?) AND (fim IS NULL OR fim >= ?) ${funcao ? 'AND lower(funcao) LIKE ?' : ''}`)
           .get(...ids, ate, de, ...(funcao ? [`%${funcao}%`] : [])).n
       : 0;
-  v.escolas_dominicais = ebd.length;
-  v.professores_ed = participacoes(ebd, fim, fim, 'professor');
-  v.alunos_ed = participacoes(ebd, inicio, fim, 'aluno');
-  v.alunos_ed_anterior = participacoes(ebd, `${ano - 1}-01-01`, fimAnterior, 'aluno');
+  // Escola Dominical: matrículas nas classes; sem classes, os participantes do grupo em Funções da igreja.
+  const naEbd = (papel, de, ate) => (temClasses() ? matriculados(papel, de, ate) : participacoes(ebd, de, ate, papel));
+  v.escolas_dominicais = ebd.length || (temClasses() ? 1 : 0);
+  v.professores_ed = naEbd('professor', fim, fim);
+  v.alunos_ed = naEbd('aluno', inicio, fim);
+  v.alunos_ed_anterior = matriculados('aluno', `${ano - 1}-01-01`, fimAnterior) || participacoes(ebd, `${ano - 1}-01-01`, fimAnterior, 'aluno');
   const departamentos = grupos
     .filter((g) => g.tipo !== 'ebd')
     .map((g) => ({ id: g.id, nome: g.sigla ? `${g.sigla} – ${g.nome.replace(new RegExp(`^${g.sigla}\\s*[-–]?\\s*`), '')}` : g.nome, membros: participacoes([g.id], fim, fim, null) }))

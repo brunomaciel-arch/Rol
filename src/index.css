@@ -57,6 +57,8 @@
   --color-ouro-500: #c5a059;
   --color-ouro-600: #a8853f;
   --color-ouro-900: #2a2316;
+  --grafico-1: #b98a2c;
+  --grafico-2: #4f8fdc;
   --brilho: #1e1a12;
   --marca-1: #ecd7a4;
   --marca-2: #c9a45c;
@@ -81,6 +83,8 @@
   --color-ouro-600: #b08f48;
   --color-ouro-900: #38361a;
   --color-red-400: #ff8587;
+  --grafico-1: #c08f2e;
+  --grafico-2: #4f93e0;
   --brilho: #1c3a2a;
   --marca-1: #f2dfae;
   --marca-2: #d3ae64;
@@ -106,6 +110,8 @@
   --color-ouro-900: #174f80;
   --color-red-400: #ff9092;
   --color-sky-400: #4fd0ff;
+  --grafico-1: #4f97e6;
+  --grafico-2: #d07f2c;
   --brilho: #0a3a63;
   --marca-1: #ffffff;
   --marca-2: #d6e6f4;
@@ -129,9 +135,8 @@
     scrollbar-width: thin;
     scrollbar-color: var(--color-chumbo-600) transparent;
   }
-  input[type='date']::-webkit-calendar-picker-indicator {
-    filter: invert(0.7) sepia(1) hue-rotate(5deg);
-    opacity: 0.6;
+  input:is([type='date'], [type='time'], [type='month'])::-webkit-calendar-picker-indicator {
+    opacity: 0.7;
     cursor: pointer;
   }
   :focus-visible {

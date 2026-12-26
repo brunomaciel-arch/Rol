@@ -109,7 +109,7 @@ function EstatisticaAnual() {
             {Array.from({ length: 12 }, (_, i) => anoAtual - i).map((a) => <option key={a}>{a}</option>)}
           </Selecao>
         </Campo>
-        <p className="pb-2 text-xs text-chumbo-400">Base para o relatório anual do Conselho à Assembleia (EST art. 30 XIV) e para a estatística do Presbitério.</p>
+        <p className="pb-2 text-xs text-chumbo-400">Base para o relatório anual do Conselho à Assembleia (EST art. 30 XIV) e para a estatística do Presbitério. Para comparar os anos, veja <Link to="/estatisticas" className="text-ouro-400 hover:text-ouro-300">Estatísticas</Link>.</p>
       </div>
       <div className="so-impressao mb-4"><h1 className="text-xl font-semibold">{igreja?.nome} — Estatística de {ano}</h1></div>
       <div className="grid gap-6 md:grid-cols-3 print:grid-cols-3">

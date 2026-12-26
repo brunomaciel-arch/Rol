@@ -394,8 +394,65 @@ c.exec('COMMIT');
     await pedir('POST', '/gabinete/aconselhamentos', { status: 'esboco', tema: 'Orientação vocacional', vinculo: 'membros', pessoas: [filipe], conselheiro_oficio_id: pastorId, anotacoes: 'Pontos para conversar (rascunho).' });
     await pedir('POST', '/gabinete/aconselhamentos', { status: 'efetuado', data: somarDias(HOJE, -8), tema: 'Primeiro contato', vinculo: 'visitante', visitante_nome: 'Visitante do culto de domingo', anotacoes: 'Conversa após o culto (texto fictício).' });
     await pedir('POST', '/areas/gabinete/fechar');
+
+    // Escola Dominical e atividades: chamadas, estudos e presença desde janeiro do ano passado.
+    const inicioEbd = `${ANO - 1}-01-05`;
+    const classes = [
+      ['Crianças', null, 11, 'Marta Ribeiro de Albuquerque'],
+      ['Adolescentes', 12, 17, 'Débora'],
+      ['Adultos', 18, null, 'José Carlos de Albuquerque'],
+    ];
+    const estudos = {
+      Crianças: [['A criação', 'Gn 1'], ['Noé e a arca', 'Gn 6'], ['O chamado de Abraão', 'Gn 12'], ['José no Egito', 'Gn 39'], ['O bebê Moisés', 'Êx 2'], ['Davi, o pastor', '1Sm 16']],
+      Adolescentes: [['Quem é Deus?', 'Êx 3.14'], ['O valor da oração', 'Mt 6.5-15'], ['Amizades', 'Pv 17.17'], ['Tentação', '1Co 10.13'], ['A igreja', 'Ef 4.1-16']],
+      Adultos: [['A soberania de Deus', 'Is 46.9-10'], ['A justificação pela fé', 'Rm 5.1-11'], ['A santificação', 'Rm 8.1-13'], ['A perseverança dos santos', 'Fp 1.6'], ['O Dia do Senhor', 'Êx 20.8-11'], ['Os sacramentos', '1Co 11.23-26'], ['A mordomia cristã', '2Co 9.6-8']],
+    };
+    const temasCulto = ['O bom pastor', 'A graça que basta', 'Vinde a mim', 'A videira verdadeira', 'Sal da terra e luz do mundo', 'O filho que voltou', 'Firmes na esperança'];
+    const domingos = [];
+    const diaSem = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+    let dia = inicioEbd;
+    while (diaSem(dia) !== 0) dia = somarDias(dia, 1);
+    for (; dia <= HOJE; dia = somarDias(dia, 7)) domingos.push(dia);
+    const turmas = [];
+    for (const [nome, idade_min, idade_max, prof] of classes) {
+      const cid = (await pedir('POST', '/ebd/classes', { nome, idade_min, idade_max })).id;
+      const sug = (await pedir('GET', `/ebd/classes/${cid}`)).sugestoes.map((x) => x.id);
+      if (sug.length) await pedir('POST', `/ebd/classes/${cid}/matriculas`, { pessoas: sug.slice(0, 16), inicio: inicioEbd });
+      const professor = c.prepare('SELECT id, nome FROM pessoas WHERE nome LIKE ? ORDER BY id LIMIT 1').get(`${prof}%`);
+      if (professor) await pedir('POST', `/ebd/classes/${cid}/matriculas`, { pessoas: [professor.id], papel: 'professor', inicio: inicioEbd });
+      if (nome === 'Crianças') await pedir('POST', `/ebd/classes/${cid}/matriculas`, { nome_livre: 'Pedrinho (vizinho da igreja)', nascimento: `${ANO - 8}-05-10`, inicio: `${ANO}-03-01` });
+      turmas.push({ cid, nome, professor: professor?.nome ?? null });
+    }
+    const ativ = (await pedir('POST', '/atividades', { atividades: [
+      { nome: 'Culto de domingo', categoria: 'culto', dia_semana: 0, hora: '19:00' },
+      { nome: 'Reunião de oração', categoria: 'oracao', dia_semana: 3, hora: '19:30' },
+      { nome: 'Estudo bíblico', categoria: 'estudo', dia_semana: 5, hora: '19:30' },
+    ] })).ids;
+    // Direto no banco: são centenas de lançamentos, e cada pedido regravaria o arquivo.
+    c.exec('BEGIN');
+    const insAula = c.prepare('INSERT INTO ebd_aulas (classe_id, data, tema, texto_biblico, professor, visitantes) VALUES (?, ?, ?, ?, ?, ?)');
+    const insPres = c.prepare('INSERT INTO ebd_presencas (aula_id, matricula_id, presente) VALUES (?, ?, ?)');
+    const insReg = c.prepare('INSERT INTO atividade_registros (atividade_id, data, hora, tema, quantidade) VALUES (?, ?, ?, ?, ?)');
+    for (const t of turmas) {
+      const alunos = c.prepare("SELECT id, inicio FROM ebd_matriculas WHERE classe_id = ? AND papel = 'aluno'").all(t.cid);
+      domingos.forEach((d, i) => {
+        const [tema, texto] = estudos[t.nome][i % estudos[t.nome].length];
+        const aula = Number(insAula.run(t.cid, d, tema, texto, t.professor, i % 5 === 0 ? 1 + (i % 3) : 0).lastInsertRowid);
+        alunos.forEach((a, k) => {
+          if (a.inicio > d) return;
+          const sumido = t.nome === 'Adultos' && k === 1 && i >= domingos.length - 4; // aparece em "Faltaram"
+          insPres.run(aula, a.id, !sumido && (i * 7 + k * 5 + t.cid) % 9 < (i > domingos.length / 2 ? 7 : 6) ? 1 : 0);
+        });
+      });
+    }
+    domingos.forEach((d, i) => {
+      if (i < domingos.length - 1 || diaSem(HOJE) !== 0) insReg.run(ativ[0], d, '19:00', temasCulto[i % temasCulto.length], 38 + Math.round(i / 6) + ((i * 11) % 9));
+      if (somarDias(d, 3) <= HOJE) insReg.run(ativ[1], somarDias(d, 3), '19:30', i % 3 ? null : 'Intercessão pelas famílias', 11 + ((i * 5) % 7));
+      if (i % 2 && somarDias(d, 5) <= HOJE) insReg.run(ativ[2], somarDias(d, 5), '19:30', ['Catecismo Maior', 'Carta aos Gálatas'][i % 4 === 1 ? 0 : 1], 14 + ((i * 3) % 6));
+    });
+    c.exec('COMMIT');
   } catch (e) {
-    console.warn('Dados de demonstração (funções, documentos, atas, visitação, tesouraria) incompletos:', e.message);
+    console.warn('Dados de demonstração (funções, documentos, atas, visitação, tesouraria, Escola Dominical) incompletos:', e.message);
   }
 }
 fecharConexao(); // grava, cifrado

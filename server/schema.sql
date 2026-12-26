@@ -433,3 +433,77 @@ CREATE TABLE IF NOT EXISTS anexos (
   criado_em          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 CREATE INDEX IF NOT EXISTS ix_anexos_correspondencia ON anexos(correspondencia_id);
+
+-- =============================================================
+--  Escola Dominical e atividades (v1.7)
+-- =============================================================
+CREATE TABLE IF NOT EXISTS ebd_classes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome        TEXT NOT NULL,
+  idade_min   INTEGER,
+  idade_max   INTEGER,
+  local       TEXT,
+  ativa       INTEGER NOT NULL DEFAULT 1,
+  criado_em   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+-- Matrícula: aluno ou professor de uma classe, num período. Quem muda de classe tem duas.
+CREATE TABLE IF NOT EXISTS ebd_matriculas (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  classe_id   INTEGER NOT NULL REFERENCES ebd_classes(id) ON DELETE CASCADE,
+  pessoa_id   INTEGER REFERENCES pessoas(id) ON DELETE CASCADE,
+  nome_livre  TEXT,                       -- quem não está cadastrado (criança da vizinhança, visitante…)
+  nascimento  TEXT,                       -- só para nome_livre
+  papel       TEXT NOT NULL DEFAULT 'aluno' CHECK (papel IN ('aluno','professor')),
+  inicio      TEXT NOT NULL,
+  fim         TEXT,
+  CHECK (pessoa_id IS NOT NULL OR nome_livre IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS ix_ebd_matriculas_classe ON ebd_matriculas(classe_id);
+CREATE INDEX IF NOT EXISTS ix_ebd_matriculas_pessoa ON ebd_matriculas(pessoa_id);
+
+-- Aula dada: estudo (tema), data, professor e visitantes.
+CREATE TABLE IF NOT EXISTS ebd_aulas (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  classe_id     INTEGER NOT NULL REFERENCES ebd_classes(id) ON DELETE CASCADE,
+  data          TEXT NOT NULL,
+  tema          TEXT NOT NULL,
+  texto_biblico TEXT,
+  professor     TEXT,
+  visitantes    INTEGER NOT NULL DEFAULT 0,
+  observacao    TEXT,
+  UNIQUE (classe_id, data)
+);
+CREATE INDEX IF NOT EXISTS ix_ebd_aulas_data ON ebd_aulas(data);
+
+-- Chamada: uma linha por aluno chamado (presente ou ausente), para a frequência não mudar depois.
+CREATE TABLE IF NOT EXISTS ebd_presencas (
+  aula_id       INTEGER NOT NULL REFERENCES ebd_aulas(id) ON DELETE CASCADE,
+  matricula_id  INTEGER NOT NULL REFERENCES ebd_matriculas(id) ON DELETE CASCADE,
+  presente      INTEGER NOT NULL,
+  PRIMARY KEY (aula_id, matricula_id)
+);
+
+-- Atividades que se repetem (culto, reunião de oração, estudo…), com dia e horário habituais.
+CREATE TABLE IF NOT EXISTS atividades (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome        TEXT NOT NULL,
+  categoria   TEXT NOT NULL DEFAULT 'outro',
+  dia_semana  INTEGER CHECK (dia_semana BETWEEN 0 AND 6),  -- 0 = domingo; vazio = sem dia fixo
+  hora        TEXT,
+  ativa       INTEGER NOT NULL DEFAULT 1,
+  criado_em   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+-- Cada realização: data, horário, tema e quantidade de pessoas. Não guarda nomes.
+CREATE TABLE IF NOT EXISTS atividade_registros (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  atividade_id  INTEGER NOT NULL REFERENCES atividades(id) ON DELETE CASCADE,
+  data          TEXT NOT NULL,
+  hora          TEXT,
+  tema          TEXT,
+  quantidade    INTEGER NOT NULL,
+  ato_id        INTEGER REFERENCES atos_pastorais(id) ON DELETE SET NULL  -- o mesmo culto nos atos pastorais
+);
+CREATE INDEX IF NOT EXISTS ix_atividade_registros ON atividade_registros(atividade_id, data);
+CREATE INDEX IF NOT EXISTS ix_atividade_registros_data ON atividade_registros(data);

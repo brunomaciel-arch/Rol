@@ -7,6 +7,7 @@ import { ehDataValida, hojeISO } from '../regras/datas.js';
 import { cfg, membrosComEstado, estadoDe, oficiosDetalhados } from '../servicos.js';
 import { validarPessoa, inserirPessoa, aplicarFamilia, familiaDe, normalizarNome } from '../familia.js';
 import { funcoesDaPessoa } from './funcoes.js';
+import { classesDaPessoa } from '../ebd.js';
 
 export const membros = Router();
 
@@ -190,6 +191,7 @@ membros.get('/:id', (req, res) => {
     pessoa: { ...pessoa, cadastro_aberto: !!pessoa.cadastro_aberto },
     familia,
     funcoesIgreja,
+    ebd: classesDaPessoa(id),
     documentos: documentosEmitidos,
     estado: { ...estado, situacaoRotulo: SITUACOES[estado.situacao]?.rotulo },
     elegibilidadeOficial: pessoa.genero === 'M' && estado.noRol ? elegibilidadeOficial(pessoa, estado, cfg()) : null,

@@ -191,6 +191,7 @@ export interface FichaMembro {
   eventos: Evento[];
   permitidos: Record<string, { permitido: boolean; motivo?: string }>;
   oficios: Oficio[];
+  ebd?: { id: number; classe: string; papel: 'aluno' | 'professor'; inicio: string; fim: string | null; chamadas: number; presencas: number; ativa: boolean }[];
   funcoesIgreja?: { id: number; grupo_id: number; grupo: string; sigla: string | null; tipo: string; funcao: string; inicio: string | null; fim: string | null; ativa: boolean }[];
   documentos?: { id: number; tipo: string; numero: number; ano: number; titulo: string; emitido_em: string; cancelado_em: string | null }[];
 }

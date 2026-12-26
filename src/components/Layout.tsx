@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet, ChevronDown, Mail, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Landmark, Cake, Vote, Settings, HardDrive, BookOpen, Repeat, Inbox, ScrollText, FileText, Network, Search, Megaphone, ClipboardList, Wallet, ChevronDown, Mail, GraduationCap, CalendarCheck, BarChart3, type LucideIcon } from 'lucide-react';
 import { PaletaBusca, useAtalhoBusca } from './Busca';
 import { AvisoAtualizacao } from './AvisoAtualizacao';
 import { api } from '../lib/api';
@@ -47,7 +47,10 @@ const SECOES: { id: string; rotulo: string; itens: ItemNav[] }[] = [
     rotulo: 'Vida da igreja',
     itens: [
       { para: '/pastoral', rotulo: 'Área pastoral', icone: BookOpen },
+      { para: '/ebd', rotulo: 'Escola Dominical', icone: GraduationCap },
+      { para: '/atividades', rotulo: 'Atividades', icone: CalendarCheck },
       { para: '/funcoes', rotulo: 'Funções da igreja', icone: Network },
+      { para: '/estatisticas', rotulo: 'Estatísticas', icone: BarChart3 },
     ],
   },
   { id: 'financas', rotulo: 'Finanças', itens: [{ para: '/tesouraria', rotulo: 'Tesouraria', icone: Wallet }] },

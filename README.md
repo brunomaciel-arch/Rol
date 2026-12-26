@@ -2,7 +2,7 @@
 
 ![Rol — secretaria da igreja local](docs/imagens/capa.png)
 
-**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, **ofícios e documentos**, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários, **tesouraria** e área pastoral com plano de visitação e **aconselhamentos**, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
+**Rol** é o aplicativo de desktop para a secretaria da igreja local da **Igreja Presbiteriana do Brasil**: rol de membros, movimentações, oficiais e governo, livro de atas do Conselho, **ofícios e documentos**, cartas e certidões, relatório anual ao Presbitério, lista para comunicação, funções da igreja (sociedades internas, EBD, ministérios), assembleias, aniversários, **Escola Dominical**, **atividades** e **estatísticas**, **tesouraria** e área pastoral com plano de visitação e **aconselhamentos**, fundamentado no *Manual Presbiteriano* (Constituição, Código de Disciplina, Princípios de Liturgia e Modelo de Estatuto – Igreja Local).
 
 **Offline-first e local-first.** É um programa Electron sem servidor: nenhuma porta fica aberta e **não existe endereço de navegador** que leve aos dados. A interface é carregada por um protocolo interno do próprio programa (`app://`) e conversa com os dados pelo canal interno do Electron (IPC). Os dados de uma igreja só abrem **com a senha da igreja** — no computador onde ela está ou, com a **nuvem opcional** (Firebase), em outros computadores da mesma conta, para onde vai apenas o arquivo **já cifrado**.
 
@@ -29,6 +29,10 @@
 <tr>
 <td><img src="docs/imagens/tesouraria.png" alt="Tesouraria"><br><b>Tesouraria</b> — senha própria, contas, dízimos e ofertas, balancete do mês e a parte financeira do relatório ao Presbitério.</td>
 <td><img src="docs/imagens/aconselhamentos.png" alt="Aconselhamentos"><br><b>Aconselhamentos</b> — gabinete pastoral com senha própria: esboços e aconselhamentos efetuados, no histórico de cada membro.</td>
+</tr>
+<tr>
+<td><img src="docs/imagens/estatisticas.png" alt="Estatísticas"><br><b>Estatísticas</b> — entradas e saídas por ano, tamanho do rol, Escola Dominical e atividades.</td>
+<td><img src="docs/imagens/ebd.png" alt="Escola Dominical"><br><b>Escola Dominical</b> — classes, chamada e o estudo de cada domingo.</td>
 </tr>
 <tr>
 <td><img src="docs/imagens/comunicacao.png" alt="Lista para comunicação"><br><b>Lista para comunicação</b> — filtros, telefones para o WhatsApp, e-mails, contatos e planilha.</td>
@@ -119,6 +123,25 @@ Contas (caixa, bancos, aplicações) com saldo inicial; receitas, despesas e tra
 ## Aconselhamentos (gabinete pastoral)
 
 Na *Área pastoral → Aconselhamentos*, protegida pela senha do gabinete: anotações em **esboço** (em preparo) ou **efetuadas** (já realizadas), ligadas a um ou mais membros do rol (ex.: um casal), a um visitante ou "soltas"; tema, conselheiro, anotações, encaminhamentos e próximo encontro. O aconselhamento efetuado entra no **histórico do membro** (ficha → *Cuidado pastoral → Aconselhamentos*, só com o gabinete aberto) e, se o conselheiro for ministro, conta nos atos pastorais **sem nome e sem assunto**. A ficha mostra também o **histórico completo de visitas** (plano de visitação e atos pastorais de visita).
+
+## Escola Dominical
+
+*Vida da igreja → Escola Dominical*. **Classes** com faixa etária (que serve para sugerir alunos), **matrícula** de alunos e professores com data de início — do cadastro ou só pelo nome — e **mudança de classe** de vários alunos de uma vez, sem perder a frequência anterior. A **chamada** guarda quem estava presente e quem faltou, o tema, o texto bíblico, o professor e os visitantes; uma aula por classe e data, que pode ser corrigida depois. Quem falta a três aulas seguidas aparece em destaque. A ficha do membro mostra a classe e a frequência, e os números de alunos e professores vão para o Relatório ao Presbitério (sem classes cadastradas, continuam valendo os participantes do grupo EBD em *Funções da igreja*).
+
+## Atividades
+
+*Vida da igreja → Atividades*. Cadastre uma vez o que se repete (dia da semana e horário); depois, cada realização leva **data, horário, tema e quantidade de pessoas** — sem nomes. A tela lembra o que falta registrar. Opcionalmente, o registro entra também nos **atos pastorais** (dirigi, preguei, estudo…); corrigir ou excluir um atualiza o outro.
+
+## Estatísticas
+
+*Vida da igreja → Estatísticas*, com PDF e planilha:
+
+- **Membros**: entradas e saídas por ano, por forma, homens e mulheres e idade; saldo e tamanho do rol. São os mesmos números do Relatório ao Presbitério. Não contam como entrada nem como saída: o não comungante que professa a fé e o afastado restaurado (já estavam no rol) e a transcrição do rol anterior.
+- **Anos anteriores ao Rol**: *Digitar totais de um ano*; os valores ficam no relatório daquele ano e podem voltar ao calculado.
+- **Escola Dominical**: alunos, média por domingo, frequência por classe e lista de estudos.
+- **Atividades**: quantas vezes, média, maior e menor presença, e comparação com o ano anterior.
+
+O PDF traz só números e temas, sem nomes de membros.
 
 ## Temas
 
@@ -217,6 +240,7 @@ server/
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
 ├── relatorio.js           relatório anual ao Presbitério (modelo CSM-IPB): cálculo, ajustes e totais
+├── ebd.js                 Escola Dominical: matrículas por período, frequência, faltas seguidas
 ├── areas.js               áreas com senha própria (tesouraria, gabinete): cofre, bloqueio, recuperação
 ├── tesouraria/            esquema e categorias padrão da tesouraria
 ├── gabinete/              esquema dos aconselhamentos
@@ -239,13 +263,14 @@ server/
 │   └── datas.js
 └── rotas/                 membros (e busca), movimentacoes, governo, pastoral, agenda, assembleias, sistema, cadastros,
                            importacao, documentos (cartas e modelos), atas (livros, atas, autos), funcoes,
-                           visitacao, comunicacao, relatorio (anual ao Presbitério), areas, tesouraria, gabinete, nuvem
+                           visitacao, comunicacao, relatorio (anual ao Presbitério), ebd, atividades, estatisticas, areas, tesouraria, gabinete, nuvem
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
 ├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
 │                          Oficios, EditorOficio, ImprimirOficio,
+│                          Estatisticas, Ebd, Atividades, ImprimirEstatisticas,
 │                          Documentos, Funcoes, Pastoral, Visitacao, Comunicacao, RelatorioAnual, Aniversarios, Assembleias,
 │                          Configuracoes, Tesouraria, Aconselhamentos, Imprimir, ImprimirListas e ImprimirTesouraria (A4 / PDF)
-├── components/            ui.tsx (primitivas), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
+├── components/            ui.tsx (primitivas), Grafico (colunas, linha e tabela), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
 │                          EmitirDocumento, EditorModelos, PapelOficio, Anexos, DocumentoRecebido, Protecao, AvisoProtecao, AvisoAtualizacao, Falha, PortaoArea,
 │                          ContaNuvem, NuvemIgreja, StatusNuvem, HistoricoPastoral
 └── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas), relatorioAnual
@@ -258,6 +283,7 @@ tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperaç
 tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada, anexos)
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
 tests/temas.test.js        2 cenários (nomes aceitos, contraste do texto em cada tema)
+tests/v17-estatisticas.test.js 6 cenários (entradas e saídas, anos digitados, chamada, faltas, atividades, exportação)
 tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 

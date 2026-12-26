@@ -18,7 +18,8 @@ import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '..
 
 export const sistema = Router();
 const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
-  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais', 'correspondencias', 'anexos'];
+  'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais', 'correspondencias', 'anexos',
+  'ebd_classes', 'ebd_matriculas', 'ebd_aulas', 'ebd_presencas', 'atividades', 'atividade_registros'];
 /** Pasta de onde veio o arquivo escolhido (para achar os anexos de um backup externo ao lado dele). */
 function pastaDeOrigem(req) {
   try {

@@ -30,7 +30,7 @@ export const DIR_PERFIS = path.join(DIR_DADOS, 'perfis');
 export const DIR_BACKUPS = path.join(DIR_DADOS, 'backups');
 const ARQ_ULTIMO = path.join(DIR_DADOS, 'perfil-ativo.txt');
 const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-export const VERSAO_ESQUEMA = 7;
+export const VERSAO_ESQUEMA = 8;
 export const EXT = '.sipb';
 
 let conexao = null;

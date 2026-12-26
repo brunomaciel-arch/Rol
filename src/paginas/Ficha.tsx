@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus, Undo2, Phone, Mail, MapPin, Droplets, Users, Landmark, CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileDown, Heart, FileText, Network, ScrollText } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Undo2, Phone, Mail, MapPin, Droplets, Users, Landmark, CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileDown, Heart, FileText, Network, GraduationCap, ScrollText } from 'lucide-react';
 import { api, ApiErro } from '../lib/api';
 import { useDados, useToast } from '../lib/contexto';
 import type { Evento, FichaMembro, Familiar } from '../lib/tipos';
@@ -175,6 +175,19 @@ export function Ficha() {
                   <li key={x.id} className={cx('flex items-center justify-between gap-3 text-sm', !x.ativa && 'opacity-50')}>
                     <span className="text-chumbo-200">{x.funcao} <span className="text-chumbo-500">·</span> {x.sigla ?? x.grupo}</span>
                     <span className="text-[11px] text-chumbo-500">{x.inicio ? dataBR(x.inicio) : ''}{x.fim ? ` – ${dataBR(x.fim)}` : x.inicio ? ' – atual' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </Cartao>
+          )}
+
+          {!!f.ebd?.length && (
+            <Cartao titulo={<span className="flex items-center gap-2"><GraduationCap className="size-4 text-ouro-500" /> Escola Dominical</span>} acao={<Link to="/ebd" className="text-xs text-ouro-400">Classes</Link>}>
+              <ul className="space-y-2">
+                {f.ebd.map((x) => (
+                  <li key={x.id} className={cx('flex items-center justify-between gap-3 text-sm', x.ativa ? 'text-chumbo-200' : 'text-chumbo-400')}>
+                    <span>{x.classe}{x.papel === 'professor' && ', professor(a)'}{!!x.chamadas && <span className="ml-2 text-xs text-chumbo-400">{x.presencas} de {x.chamadas} aulas</span>}</span>
+                    <span className="text-[11px] text-chumbo-400">{dataBR(x.inicio)}{x.fim ? ` – ${dataBR(x.fim)}` : ' – atual'}</span>
                   </li>
                 ))}
               </ul>

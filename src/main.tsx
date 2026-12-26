@@ -31,6 +31,10 @@ const EditorAta = sobDemanda(() => import('./paginas/EditorAta'), 'EditorAta');
 const Funcoes = sobDemanda(() => import('./paginas/Funcoes'), 'Funcoes');
 const Comunicacao = sobDemanda(() => import('./paginas/Comunicacao'), 'Comunicacao');
 const RelatorioAnual = sobDemanda(() => import('./paginas/RelatorioAnual'), 'RelatorioAnual');
+const Ebd = sobDemanda(() => import('./paginas/Ebd'), 'Ebd');
+const Atividades = sobDemanda(() => import('./paginas/Atividades'), 'Atividades');
+const Estatisticas = sobDemanda(() => import('./paginas/Estatisticas'), 'Estatisticas');
+const ImprimirEstatisticas = sobDemanda(() => import('./paginas/ImprimirEstatisticas'), 'ImprimirEstatisticas');
 const Tesouraria = sobDemanda(() => import('./paginas/Tesouraria'), 'Tesouraria');
 const Oficios = sobDemanda(() => import('./paginas/Oficios'), 'Oficios');
 const EditorOficio = sobDemanda(() => import('./paginas/EditorOficio'), 'EditorOficio');
@@ -75,6 +79,7 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="visitas" element={<ImprimirVisitas />} />
                   <Route path="comunicacao" element={<ImprimirComunicacao />} />
                   <Route path="relatorio-anual/:ano" element={<ImprimirRelatorioAnual />} />
+                  <Route path="estatisticas/:ano" element={<ImprimirEstatisticas />} />
                   <Route path="balancete/:mes" element={<ImprimirBalancete />} />
                   <Route path="tesouraria-anual/:ano" element={<ImprimirTesourariaAnual />} />
                   <Route path="contribuicoes/:ano/:pessoa" element={<ImprimirContribuicoes />} />
@@ -96,6 +101,9 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="funcoes" element={<Funcoes />} />
                   <Route path="comunicacao" element={<Comunicacao />} />
                   <Route path="relatorio-anual" element={<RelatorioAnual />} />
+                  <Route path="ebd" element={<Ebd />} />
+                  <Route path="atividades" element={<Atividades />} />
+                  <Route path="estatisticas" element={<Estatisticas />} />
                   <Route path="tesouraria" element={<Tesouraria />} />
                   <Route path="aniversarios" element={<Aniversarios />} />
                   <Route path="assembleias" element={<Assembleias />} />
