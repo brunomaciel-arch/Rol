@@ -45,7 +45,8 @@ const ImprimirLivro = sobDemanda(() => import('./paginas/Imprimir'), 'ImprimirLi
 const ImprimirTermo = sobDemanda(() => import('./paginas/Imprimir'), 'ImprimirTermo');
 const ImprimirVisitas = sobDemanda(() => import('./paginas/ImprimirListas'), 'ImprimirVisitas');
 const ImprimirComunicacao = sobDemanda(() => import('./paginas/ImprimirListas'), 'ImprimirComunicacao');
-const ImprimirRelatorioAnual = sobDemanda(() => import('./paginas/ImprimirListas'), 'ImprimirRelatorioAnual');
+const ImprimirRelatorioAnual = sobDemanda(() => import('./paginas/ImprimirRelatorios'), 'ImprimirRelatorioAnual');
+const ImprimirRelatorioMinistro = sobDemanda(() => import('./paginas/ImprimirRelatorios'), 'ImprimirRelatorioMinistro');
 const ImprimirBalancete = sobDemanda(() => import('./paginas/ImprimirTesouraria'), 'ImprimirBalancete');
 const ImprimirTesourariaAnual = sobDemanda(() => import('./paginas/ImprimirTesouraria'), 'ImprimirTesourariaAnual');
 const ImprimirContribuicoes = sobDemanda(() => import('./paginas/ImprimirTesouraria'), 'ImprimirContribuicoes');
@@ -79,6 +80,7 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="visitas" element={<ImprimirVisitas />} />
                   <Route path="comunicacao" element={<ImprimirComunicacao />} />
                   <Route path="relatorio-anual/:ano" element={<ImprimirRelatorioAnual />} />
+                  <Route path="relatorio-ministro/:ano" element={<ImprimirRelatorioMinistro />} />
                   <Route path="estatisticas/:ano" element={<ImprimirEstatisticas />} />
                   <Route path="balancete/:mes" element={<ImprimirBalancete />} />
                   <Route path="tesouraria-anual/:ano" element={<ImprimirTesourariaAnual />} />

@@ -189,16 +189,25 @@ function registrarIpc() {
   });
 
   // Arquivos gerados pelo núcleo (ex.: o formulário de cadastro), gravados onde o usuário escolher.
-  const BAIXAVEIS = { '/cadastros/formulario': { titulo: 'Salvar formulário de cadastro', filtro: { name: 'Página HTML', extensions: ['html'] } } };
+  const PLANILHA = { titulo: 'Salvar planilha', filtro: { name: 'Planilha do Excel', extensions: ['xlsx'] } };
+  const BAIXAVEIS = {
+    '/cadastros/formulario': { titulo: 'Salvar formulário de cadastro', filtro: { name: 'Página HTML', extensions: ['html'] } },
+    '/relatorio-anual/planilha': PLANILHA,
+    '/gabinete/relatorio/planilha': PLANILHA,
+  };
   ipcMain.handle('baixar', async (evento, { url, corpo }) => {
     if (!deConfianca(evento) || !BAIXAVEIS[url]) return { status: 403, corpo: { erro: 'Origem não permitida.' } };
     const r = await nucleo.atender({ metodo: 'POST', url, corpo });
     if (r.status >= 400 || !r.binario) return r;
-    const escolha = await dialog.showSaveDialog(janela, {
-      title: BAIXAVEIS[url].titulo,
-      defaultPath: path.join(app.getPath('documents'), r.arquivo),
-      filters: [BAIXAVEIS[url].filtro],
-    });
+    // Testes automáticos: como no PDF, grava direto numa pasta (só fora do programa instalado).
+    const pastaTeste = !app.isPackaged && process.env.ROL_TESTE_PDF;
+    const escolha = pastaTeste
+      ? { canceled: false, filePath: path.join(pastaTeste, r.arquivo) }
+      : await dialog.showSaveDialog(janela, {
+          title: BAIXAVEIS[url].titulo,
+          defaultPath: path.join(app.getPath('documents'), r.arquivo),
+          filters: [BAIXAVEIS[url].filtro],
+        });
     if (escolha.canceled || !escolha.filePath) return { status: 200, corpo: { cancelado: true } };
     fs.writeFileSync(escolha.filePath, r.binario);
     return { status: 200, corpo: { caminho: escolha.filePath } };

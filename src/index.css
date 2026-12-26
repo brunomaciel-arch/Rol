@@ -386,6 +386,37 @@
 }
 
 /* ------------------------------------------------------------------ listas e formulários impressos */
+/* Páginas do formulário da IPB (relatórios anuais): medidas em pontos, A4 exato. */
+.pagina-ipb {
+  position: relative;
+  width: 595.3pt;
+  height: 841.9pt;
+  margin: 0 auto 10mm;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+  break-after: page;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+}
+.pagina-ipb > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@media print {
+  .pagina-ipb {
+    margin: 0;
+    box-shadow: none;
+    height: 841.5pt;
+  }
+  .pagina-ipb:last-child {
+    break-after: auto;
+  }
+  .pagina-ipb span {
+    color: var(--cor, #000) !important;
+  }
+}
 .papel-lista {
   font-family: 'Liberation Sans', Arial, Helvetica, sans-serif;
   color: #000;

@@ -1,6 +1,8 @@
 // Banco do GABINETE PASTORAL (área com senha própria): aconselhamentos.
 // O conteúdo do aconselhamento é sigiloso (CI art. 36 e; Código de Disciplina): só quem tem a
 // senha do gabinete o lê. Na ficha do membro, o histórico só aparece com o gabinete aberto.
+// O relatório anual do ministro também fica aqui: tem dados pessoais, previdenciários e a avaliação
+// que ele faz do próprio ministério.
 
 export const ESQUEMA_GABINETE = `
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT);
@@ -31,6 +33,15 @@ CREATE TABLE IF NOT EXISTS aconselhamento_pessoas (
   PRIMARY KEY (aconselhamento_id, pessoa_id)
 );
 CREATE INDEX IF NOT EXISTS ix_acons_pessoa ON aconselhamento_pessoas(pessoa_id);
+
+-- Relatório anual do ministro ao Presbitério: dados pessoais, avaliação e planejamento (v1.8).
+CREATE TABLE IF NOT EXISTS relatorios_ministro (
+  ano                   INTEGER NOT NULL,
+  oficio_id             INTEGER NOT NULL,  -- ministro (id da igreja)
+  valores               TEXT NOT NULL DEFAULT '{}',
+  atualizado_em         TEXT,
+  PRIMARY KEY (ano, oficio_id)
+);
 `;
 
 export function migrarGabinete(banco) {

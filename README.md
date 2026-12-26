@@ -24,7 +24,7 @@
 </tr>
 <tr>
 <td><img src="docs/imagens/visitacao.png" alt="Plano de visitação"><br><b>Plano de visitação</b> — famílias por prioridade, responsável por família e agenda semanal.</td>
-<td><img src="docs/imagens/relatorio-impresso.png" alt="Relatório ao Presbitério"><br><b>Relatório ao Presbitério</b> — modelo da IPB (CSM-IPB), calculado a partir do Rol.</td>
+<td><img src="docs/imagens/relatorio.png" alt="Relatórios anuais"><br><b>Relatórios anuais</b> — os modelos da IPB (igreja, congregações e ministro) preenchidos com o que o Rol já sabe, em Excel e PDF.</td>
 </tr>
 <tr>
 <td><img src="docs/imagens/tesouraria.png" alt="Tesouraria"><br><b>Tesouraria</b> — senha própria, contas, dízimos e ofertas, balancete do mês e a parte financeira do relatório ao Presbitério.</td>
@@ -61,7 +61,7 @@
 <td><img src="docs/imagens/aniversarios.png" alt="Aniversários e bodas"><br><b>Aniversários e bodas</b> — calendário do mês, pronto para o boletim.</td>
 </tr>
 <tr>
-<td><img src="docs/imagens/relatorio.png" alt="Relatório na tela"><br><b>Relatório ao Presbitério (na tela)</b> — cada número calculado pode ser ajustado e fica salvo por ano.</td>
+<td><img src="docs/imagens/relatorio-ministro.png" alt="Relatório do ministro"><br><b>Relatório do ministro</b> — números da Área pastoral, avaliação e planejamento, sob a senha do gabinete.</td>
 <td><img src="docs/imagens/balancete.png" alt="Balancete"><br><b>Balancete do mês</b> — receitas e despesas por categoria, saldos por conta e assinaturas.</td>
 </tr>
 <tr>
@@ -136,7 +136,7 @@ Na *Área pastoral → Aconselhamentos*, protegida pela senha do gabinete: anota
 
 *Vida da igreja → Estatísticas*, com PDF e planilha:
 
-- **Membros**: entradas e saídas por ano, por forma, homens e mulheres e idade; saldo e tamanho do rol. São os mesmos números do Relatório ao Presbitério. Não contam como entrada nem como saída: o não comungante que professa a fé e o afastado restaurado (já estavam no rol) e a transcrição do rol anterior.
+- **Membros**: entradas e saídas por ano, por forma, homens e mulheres e idade; saldo e tamanho do rol. São os mesmos números do relatório anual ao Presbitério. Não contam como entrada nem como saída: o não comungante que professa a fé e o afastado restaurado (já estavam no rol) e a transcrição do rol anterior.
 - **Anos anteriores ao Rol**: *Digitar totais de um ano*; os valores ficam no relatório daquele ano e podem voltar ao calculado.
 - **Escola Dominical**: alunos, média por domingo, frequência por classe e lista de estudos.
 - **Atividades**: quantas vezes, média, maior e menor presença, e comparação com o ano anterior.
@@ -201,6 +201,7 @@ Para usar outra pasta, defina a variável `ROL_DADOS` (o nome antigo, `SECRETARI
 dados/
 ├── perfis/<igreja>.sipb     ← banco da igreja, cifrado com a senha dela
 ├── perfis/<igreja>.json     ← só nome, cidade, presbitério e contagens (para a tela inicial)
+├── modelos-ipb/             ← formulários em branco da IPB (sem dados de ninguém)
 ├── anexos/<igreja>/         ← arquivos anexados aos documentos, cada um cifrado
 ├── backups/                 ← cópias cifradas: diária, manuais, antes de restaurar e de igrejas removidas
 └── perfil-ativo.txt
@@ -239,11 +240,14 @@ server/
 ├── oficios/modelos.js     modelos de ofícios, requerimento e comunicado
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
-├── relatorio.js           relatório anual ao Presbitério (modelo CSM-IPB): cálculo, ajustes e totais
+├── relatorio.js           relatório anual da igreja e anexos de congregação: campos, cálculo e totais
+├── relatorioMinistro.js   relatório anual do ministro (guardado no gabinete pastoral)
+├── campos.js              campos dos relatórios: tipos, validação e a regra "o que se escreve prevalece"
+├── ipb/                   modelos da IPB: zip, planilha (preencher e desenhar), mapa das células, guarda do modelo
 ├── ebd.js                 Escola Dominical: matrículas por período, frequência, faltas seguidas
 ├── areas.js               áreas com senha própria (tesouraria, gabinete): cofre, bloqueio, recuperação
 ├── tesouraria/            esquema e categorias padrão da tesouraria
-├── gabinete/              esquema dos aconselhamentos
+├── gabinete/              esquema dos aconselhamentos e do relatório do ministro
 ├── nuvem/                 Firebase sem SDK: conta (e-mail/Google), Firestore REST, armazém, sincronização
 ├── caminho-dados.js       pasta de dados do aplicativo (AppData etc.)
 ├── db.js                  node:sqlite em memória, abrir/gravar cifrado, igrejas, transações
@@ -267,10 +271,10 @@ server/
 src/                       React 19 + Tailwind 4 (tema escuro carvão e ouro, fontes embutidas)
 ├── paginas/               Inicio (igrejas), Painel, Rol, Importar, Ficha, Cadastros, Movimentacoes, Governo, Atas, EditorAta,
 │                          Oficios, EditorOficio, ImprimirOficio,
-│                          Estatisticas, Ebd, Atividades, ImprimirEstatisticas,
+│                          Estatisticas, Ebd, Atividades, ImprimirEstatisticas, ImprimirRelatorios,
 │                          Documentos, Funcoes, Pastoral, Visitacao, Comunicacao, RelatorioAnual, Aniversarios, Assembleias,
 │                          Configuracoes, Tesouraria, Aconselhamentos, Imprimir, ImprimirListas e ImprimirTesouraria (A4 / PDF)
-├── components/            ui.tsx (primitivas), Grafico (colunas, linha e tabela), Marca, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
+├── components/            ui.tsx (primitivas), Grafico (colunas, linha e tabela), Marca, CampoRelatorio, ModeloIPB, Layout, Busca (Ctrl+K), FormMembro, FamiliaEditor, Movimentar,
 │                          EmitirDocumento, EditorModelos, PapelOficio, Anexos, DocumentoRecebido, Protecao, AvisoProtecao, AvisoAtualizacao, Falha, PortaoArea,
 │                          ContaNuvem, NuvemIgreja, StatusNuvem, HistoricoPastoral
 └── lib/                   api, contexto (dados/toasts), tipos, tiposDocs, formato, paginar (folhas das atas), relatorioAnual
@@ -284,6 +288,7 @@ tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, co
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
 tests/temas.test.js        2 cenários (nomes aceitos, contraste do texto em cada tema)
 tests/v17-estatisticas.test.js 6 cenários (entradas e saídas, anos digitados, chamada, faltas, atividades, exportação)
+tests/v18-relatorios.test.js 11 cenários (edição de tudo, congregações, modelo em branco, Excel, relatório do ministro e sigilo)
 tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 
@@ -353,15 +358,19 @@ Na **Área pastoral → Plano de visitação**. Os membros do rol são agrupados
 
 **Lista para comunicação** escolhe o público — todo o rol, comungantes, em plena comunhão, não comungantes, sem vínculo — e filtra por grupo ou sociedade, oficiais, gênero, faixa etária, mês de aniversário, congregação e canal (celular, e-mail, endereço), com a opção de **uma linha por família**. Ações: **copiar telefones** no formato internacional (+55…, aceito pelo WhatsApp), **copiar e-mails**, exportar **contatos (.vcf)** para o celular (base para listas de transmissão), **planilha (.csv)** e **imprimir a lista**. Quem marcou **“Não deseja receber comunicados”** na ficha fica de fora (LGPD art. 18); rol separado e falecidos nunca aparecem. Exportar pede confirmação, porque os contatos saem da proteção do Rol.
 
-## Relatório ao Presbitério
+## Relatórios anuais ao Presbitério
 
-**Relatório ao Presbitério** (CI art. 68) segue o modelo da IPB (CSM-IPB) e as regras do *Manual de Preenchimento dos Relatórios Eletrônicos* da Secretaria Executiva:
+*Conselho e secretaria → Relatórios anuais*, em qualquer época do ano. O Rol preenche **os formulários da própria IPB** e entrega o **Excel** e o **PDF** deles.
 
-- **Informações Cadastrais e Estatísticas de Comunidade Presbiteriana:** I – Identificação (guardada no cadastro da igreja); II – Estrutura (liderança formal, estrutura do trabalho, departamentos internos); III – Rol de membros, com **homens/mulheres/total** por forma de admissão (profissão de fé; profissão de fé e batismo; transferência; jurisdição; restauração; designação do Presbitério; batismo, transferência e jurisdição de não comungantes) e de demissão (transferência, falecimento, exclusão, ordenação; profissão de fé de não comungantes), rol do ano anterior e do atual, rol separado, diferença e **rol atual**; IV – Informações financeiras (receitas, despesas por categoria, saldos e grandes totais, com sugestão do dízimo ao Supremo Concílio); V – Informações finais (secretário do Conselho, local e data).
-- **Relatório do Conselho:** organização, supervisão espiritual (Santa Ceia, evangelização, capacitações, visitas de oficiais), supervisão administrativa (reuniões do Conselho e assembleias, oficiais com mandato a vencer…), planejamento estratégico e patrimônio.
-- Tudo o que o Rol sabe vem **calculado** (rol, oficiais, Escola Dominical, departamentos, Santa Ceia, reuniões, assembleias, visitas, secretário); cada número pode ser **ajustado**, e o valor do Rol continua à vista para voltar a ele. O restante é digitado e fica salvo por ano.
-- **Conferências:** a conta *ano anterior + admissões − demissões = rol atual* (com a explicação das diferenças: transcrições, restaurações de afastados, rol separado) e a igualdade dos grandes totais financeiros.
-- **Imprimir / PDF** no formato do modelo, com assinatura do secretário do Conselho, e **planilha (.csv)** para facilitar o lançamento no sistema eletrônico do Presbitério.
+- **Igreja (CI art. 68):** Relatório do Conselho ou Mesa Administrativa, anexo de cada congregação e Informações Cadastrais e Estatísticas (CSM-IPB 2021, v. 8.0). Escolhe-se de quem é o relatório: **igreja**, **congregação presbiterial** (Mesa Administrativa) ou **congregação presbiteriana** (só o anexo, para a igreja-mãe).
+- **Ministro (CI art. 36):** Relatório do Ministro Presbiteriano (CSM/IPB 2022, v. 2.0). Atos, doutrinação e visitas vêm da Área pastoral; os dados pessoais, da ficha e do ano anterior; ao lado das perguntas aparece **o que ele planejou no ano passado**. Fica **sob a senha do gabinete pastoral**.
+- **Tudo pode ser editado.** Cada campo mostra de onde veio (*do Rol*, *do ano anterior*, *digitado*, *a preencher*). O que se escreve prevalece, fica salvo por ano e pode ser desfeito com um clique; apagar um campo do Rol deixa-o em branco no relatório. Nada disso altera o rol nem o cadastro da igreja.
+- **Conferência:** conta do rol, saldo negativo, pessoas sem sexo na ficha, fechamento das finanças e dízimo ao Supremo Concílio (10% de dízimos e ofertas).
+- **Finanças:** *Preencher com a tesouraria* (pede a senha dela). As categorias prontas da tesouraria já apontam para as linhas do modelo.
+
+**Modelo em branco.** Os formulários não vêm com o Rol: cada pessoa escolhe o arquivo em branco uma vez (`.xlsx`, ou o `.zip` como foi baixado; por exemplo, de <https://prip.com.br/documentos-publicos/>). Ele fica em `dados/modelos-ipb`, neste computador. O Rol confere se é o modelo que conhece e **recusa um relatório já preenchido**, que teria dados pessoais. Sem o modelo, *Imprimir ou PDF* faz uma versão simples com as mesmas respostas.
+
+O preenchimento mexe só nas células de resposta, nas caixas de marcar e, se o texto não couber, na altura da linha; a proteção, as imagens e as fórmulas do modelo ficam como a IPB as fez. As regras de contagem seguem o *Manual de Preenchimento dos Relatórios Eletrônicos* da Secretaria Executiva do SC/IPB.
 
 ## Família e cadastros em aberto
 

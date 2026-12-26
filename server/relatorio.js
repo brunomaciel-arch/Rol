@@ -1,70 +1,265 @@
-// Relatório anual ao Presbitério (CI art. 68), no modelo da IPB (CSM-IPB):
-//  • "Informações Cadastrais e Estatísticas de Comunidade Presbiteriana" — identificação,
-//    estrutura, rol de membros (admissões e demissões por forma), finanças e informações finais;
-//  • "Relatório do Conselho" — organização, supervisão espiritual, administrativa,
-//    planejamento estratégico e patrimônio.
-// Os campos marcados com `auto` são calculados do Rol e podem ser ajustados; os demais são digitados.
-// Fonte das regras de preenchimento: Manual de Preenchimento dos Relatórios Eletrônicos da IPB
+// Relatório anual ao Presbitério (CI art. 68), nos modelos da IPB (CSM-IPB):
+//  • "Relatório do Conselho ou Mesa Administrativa";
+//  • "Anexo – Congregação da Igreja", um por congregação;
+//  • "Informações Cadastrais e Estatísticas de Comunidade Presbiteriana".
+// Os campos marcados com `auto` vêm do Rol e podem ser ajustados; os demais são digitados.
+// Fonte das regras de contagem: Manual de Preenchimento dos Relatórios Eletrônicos da IPB
 // (Secretaria Executiva do SC/IPB).
 
-import { db } from './db.js';
-import { cargoConselho, comTitulo, oficiosDetalhados, eventosPorPessoa, cfg as regras } from './servicos.js';
+import { db, erro } from './db.js';
+import { cargoConselho, oficiosDetalhados, eventosPorPessoa, cfg as regras, comTitulo } from './servicos.js';
 import { derivarEstado, eventosValidos } from './regras/situacao.js';
 import { TIPOS } from './regras/catalogo.js';
 import { hojeISO } from './regras/datas.js';
 import { familias } from './visitacao.js';
 import { matriculados, temClasses } from './ebd.js';
+import { aplicar, camposDe, dia, hmt, juntar, moeda, num, sn, total, txt } from './campos.js';
+import { separarNumero } from './ipb/mapas.js';
 
-const hmt = (id, rotulo, dica) => ({ id, rotulo, tipo: 'hmt', auto: true, dica });
-const num = (id, rotulo, dica, auto = false) => ({ id, rotulo, tipo: 'numero', auto, dica });
-const sn = (id, rotulo, dica) => ({ id, rotulo, tipo: 'simnao', dica });
-const txt = (id, rotulo, dica, linhas = 1) => ({ id, rotulo, tipo: 'texto', dica, linhas });
-const moeda = (id, rotulo, dica) => ({ id, rotulo, tipo: 'moeda', dica });
-const total = (id, rotulo, soma, dica) => ({ id, rotulo, tipo: 'total', soma, dica });
+export const TIPOS_COMUNIDADE = {
+  igreja: { rotulo: 'Igreja', texto: 'Tem Conselho próprio. Inclui um anexo para cada congregação.' },
+  presbiterial: { rotulo: 'Congregação presbiterial', texto: 'Ligada ao Presbitério. Usa a Mesa Administrativa no lugar do Conselho.' },
+  presbiteriana: { rotulo: 'Congregação presbiteriana', texto: 'De uma igreja-mãe. Gera só o anexo, para juntar ao relatório dela.' },
+};
 
-/** Estrutura do relatório, na ordem do modelo da IPB. */
+const auto = (c) => ({ ...c, auto: true });
+const opcional = (c) => ({ ...c, opcional: true });
+const repete = (c) => ({ ...c, auto: true, repete: true });
+const soEm = (c, ...tipos) => ({ ...c, tipos });
+const principal = (c) => ({ ...c, anexo: false });
+
+const RECEITAS = [
+  ['dizimos', 'Dízimos', 'Contribuições regulares dos membros.'],
+  ['ofertas', 'Ofertas', 'Ofertas avulsas, sem destinação específica.'],
+  ['missionarias', 'Ofertas missionárias', 'Destinadas a missões e missionários.'],
+  ['especificas', 'Ofertas específicas', 'Com outra destinação: patrimônio, construção, campanhas, causas de terceiros.'],
+  ['financeiras', 'Receitas financeiras', 'Rendimentos de aplicações.'],
+  ['emprestimos', 'Empréstimos IPB / JPEF'],
+  ['parcerias', 'Parcerias'],
+  ['outras', 'Outras receitas'],
+];
+const DESPESAS = [
+  ['patrimonio', 'Patrimônio', 'Construção, aquisição de imóveis, instrumentos, máquinas, equipamentos e móveis.'],
+  ['causas_locais', 'Causas locais', 'Folha, manutenção do culto, material, aluguel, contas, impostos, sociedades internas, eventos, seguros.'],
+  ['evangelismo', 'Evangelismo local', 'Divulgação, material, pregadores, transporte, locais e programas de mídia.'],
+  ['missoes', 'Missões', 'Sustento e apoio a missões e missionários.'],
+  ['social', 'Ação social', 'Assistência aos necessitados e atos da Junta Diaconal.'],
+  ['sustento', 'Sustento pastoral', 'Côngruas e Fundo de Amparo Pastoral (FAP).'],
+  ['verba_presbiterial', 'Verba presbiterial', 'Total transferido ao Presbitério no ano.'],
+  ['dizimo_sc', 'Dízimo ao Supremo Concílio', '10% de dízimos e ofertas, sem as missionárias e as específicas.'],
+  ['emprestimos', 'Empréstimos IPB / JPEF'],
+  ['outras', 'Outras despesas'],
+];
+/** Movimento do ano (p = '') ou previsão do ano seguinte (p = 'prev_'): mesmas linhas e mesmas contas. */
+const financas = (p) => {
+  const linha = p ? (c) => opcional({ ...c, dica: undefined }) : (c) => c;
+  return [
+    { campos: [linha(moeda(`${p}saldo_anterior`, 'Saldo do ano anterior', p ? undefined : 'Saldo trazido do ano anterior.'))] },
+    {
+      titulo: 'Receitas',
+      campos: [
+        ...RECEITAS.map(([k, r, d]) => linha(moeda(`${p}rec_${k}`, r, d))),
+        total(`${p}rec_total`, 'Total da receita anual', RECEITAS.map(([k]) => `${p}rec_${k}`)),
+        total(`${p}rec_grande_total`, 'Grande total', [`${p}rec_total`, `${p}saldo_anterior`]),
+      ],
+    },
+    {
+      titulo: 'Despesas',
+      campos: [
+        ...DESPESAS.map(([k, r, d]) => linha(moeda(`${p}desp_${k}`, r, d))),
+        total(`${p}desp_total`, 'Total da despesa anual', DESPESAS.map(([k]) => `${p}desp_${k}`)),
+        total(`${p}saldo_calculado`, 'Saldo para o ano seguinte', [`${p}rec_grande_total`], undefined, { menos: [`${p}desp_total`] }),
+        total(`${p}desp_grande_total`, 'Grande total', [`${p}desp_total`, `${p}saldo_calculado`]),
+        ...(p ? [] : [opcional(moeda('saldo_seguinte', 'Saldo nas contas em 31/12', 'Só para conferência: o modelo da IPB calcula o saldo; este é o que há de fato no caixa e no banco.'))]),
+      ],
+    },
+  ];
+};
+const DEPARTAMENTOS = [['ucp', 'UCP'], ['upa', 'UPA'], ['ump', 'UMP'], ['saf', 'SAF'], ['uph', 'UPH'], ['outras', 'Outras']];
+
+/** Estrutura do relatório: as respostas dos três formulários da IPB, sem repetir o que é comum. */
 export const MODELO = [
+  {
+    parte: 'conselho',
+    titulo: 'Relatório do Conselho ou Mesa Administrativa',
+    secoes: [
+      {
+        id: 'organizacao',
+        titulo: 'Organização',
+        grupos: [
+          {
+            campos: [
+              sn('imoveis_documentados', 'Os imóveis estão documentados?'),
+              sn('inventario_moveis', 'Há inventário dos móveis e utensílios?'),
+              sn('inventario_atualizado', 'O inventário está atualizado?'),
+              auto(sn('atualizacao_rol', 'Os róis de membros estão atualizados?', 'Admissões e demissões apuradas no fim do ano.')),
+              sn('irenda', 'Apresentou a declaração de Imposto de Renda?', 'Obrigatória mesmo com a imunidade tributária.'),
+              sn('rais', 'Apresentou a RAIS?'),
+              sn('dirf', 'Apresentou a DIRF?'),
+            ],
+          },
+        ],
+      },
+      {
+        id: 'espiritual',
+        titulo: 'Supervisão espiritual',
+        grupos: [
+          {
+            titulo: 'Adoração e comunhão',
+            campos: [
+              num('ceia_grupos', 'Celebrações da Santa Ceia', 'Dos atos pastorais.', true),
+              num('ceia_individuos', 'Santa Ceia a indivíduos', 'Levada a quem não pôde ir ao culto. Dos atos pastorais.', true),
+            ],
+          },
+          {
+            titulo: 'Evangelização e missões',
+            campos: [
+              num('atividades_evangelisticas', 'Atividades evangelísticas', 'Das Atividades e dos atos pastorais (no mesmo dia, contam uma vez).', true),
+              num('textos_biblias', 'Bíblias distribuídas'),
+              num('textos_nt', 'Novos Testamentos distribuídos'),
+              num('textos_folhetos', 'Folhetos distribuídos'),
+              num('textos_outros', 'Outras literaturas distribuídas'),
+              sn('missao_jmn', 'Trabalho missionário com a JMN'),
+              sn('missao_apmt', 'Trabalho missionário com a APMT'),
+              sn('missao_pmc', 'Parceria com o PMC'),
+              sn('plantacao_igrejas', 'Plantação de igrejas'),
+              opcional({ ...txt('missao_outra', 'Outra participação missionária', 'Projeto, missão ou missionário fora da JMN, da APMT e do PMC.'), max: 110 }),
+            ],
+          },
+          {
+            titulo: 'Educação e aperfeiçoamento',
+            campos: [
+              sn('cap_professores', 'Houve capacitação de professores da Escola Dominical?'),
+              sn('cap_musica', 'Houve capacitação da equipe de música?'),
+              sn('cap_oficiais', 'Houve capacitação de oficiais?'),
+              sn('cap_lideranca', 'Houve capacitação da liderança?', 'Comissões, sociedades, tesouraria, secretaria.'),
+              num('grupos_corais', 'Grupos corais'),
+              num('conjuntos_musicais', 'Conjuntos musicais', 'Aprovados pelo Conselho.'),
+              num('discipulados', 'Discipulados realizados'),
+            ],
+          },
+          {
+            titulo: 'Ação social e visitação',
+            campos: [
+              num('atos_beneficentes', 'Atos beneficentes da Junta Diaconal'),
+              num('atos_outros', 'Atos beneficentes de outros departamentos'),
+              num('visitas_oficiais', 'Visitas de presbíteros e diáconos', 'Do Plano de visitação.', true),
+              num('visitas_outros', 'Visitas de outros departamentos', 'Do Plano de visitação, feitas por quem não é oficial.', true),
+            ],
+          },
+        ],
+      },
+      {
+        id: 'administrativa',
+        titulo: 'Supervisão administrativa',
+        grupos: [
+          {
+            titulo: 'Reuniões',
+            campos: [
+              principal(soEm(num('reunioes_conselho', 'Reuniões do Conselho', 'Das atas; inclui o Tribunal do Conselho.', true), 'igreja')),
+              principal(soEm(num('reunioes_junta', 'Reuniões da Junta Diaconal'), 'igreja')),
+              principal(soEm(num('reunioes_assembleia', 'Reuniões da Assembleia Geral', 'Das assembleias registradas.', true), 'igreja')),
+              principal(soEm(num('reunioes_mesa', 'Reuniões da Mesa Administrativa'), 'presbiterial')),
+              principal(soEm(num('reunioes_comissao_contas', 'Reuniões da Comissão de Exame de Contas', 'O Modelo de Estatuto prevê reuniões trimestrais.'), 'igreja', 'presbiterial')),
+            ],
+          },
+          {
+            titulo: 'Finanças, sociedades e oficiais',
+            campos: [
+              sn('dizimo_dizimos', 'Enviou fielmente o dízimo dos dízimos à Tesouraria da IPB?'),
+              sn('balancetes_aprovados', 'Houve exame e aprovação dos balancetes da tesouraria?'),
+              sn('livros_sociedades', 'Houve exame e aprovação dos livros e relatórios das sociedades?'),
+              sn('conselheiros_sociedades', 'Houve nomeação de conselheiros às sociedades?'),
+              num('mandatos_presbiteros', 'Presbíteros com mandato a vencer no ano seguinte', undefined, true),
+              num('mandatos_diaconos', 'Diáconos com mandato a vencer no ano seguinte', undefined, true),
+              sn('causas_extralocais', 'Contribuiu para causas extralocais?'),
+              opcional({ ...txt('causas_quais', 'Quais causas extralocais?'), max: 70 }),
+              sn('previdencia_pastores', 'Contribuiu com a previdência social do(s) pastor(es)?'),
+              sn('fap', 'Contribuiu com o FAP?', 'Fundo de Amparo ao Pastor: 8% sobre a côngrua.'),
+              sn('ipb_prev', 'Contribuiu com a IPB-PREV?'),
+              opcional(txt('reforma_projeto', 'Reforma ou construção em projeto', undefined, 2)),
+              opcional(txt('reforma_andamento', 'Reforma ou construção em andamento', undefined, 2)),
+            ],
+          },
+        ],
+      },
+      {
+        id: 'planejamento',
+        titulo: 'Planejamento estratégico',
+        grupos: [
+          {
+            campos: [
+              sn('tem_planejamento', 'Tem planejamento estratégico?'),
+              txt('objetivos_alcancados', 'Objetivos propostos e alcançados', undefined, 3),
+              txt('objetivos_nao_alcancados', 'Objetivos propostos e não alcançados', 'Identifique as dificuldades.', 3),
+            ],
+          },
+        ],
+      },
+      {
+        id: 'patrimonio',
+        titulo: 'Patrimônio',
+        grupos: [
+          {
+            campos: [
+              sn('seguro', 'Tem seguro do bem patrimonial?'),
+              sn('alvara', 'Tem alvará de funcionamento?'),
+              sn('bombeiros', 'Tem licença do Corpo de Bombeiros em dia?'),
+              sn('certificado_digital', 'Tem certificado digital?'),
+            ],
+          },
+        ],
+      },
+    ],
+  },
   {
     parte: 'estatistica',
     titulo: 'Informações Cadastrais e Estatísticas de Comunidade Presbiteriana',
     secoes: [
-      { id: 'identificacao', titulo: 'I – Identificação da Igreja', especial: 'identificacao' },
       {
         id: 'estrutura',
-        titulo: 'II – Estrutura da Comunidade Presbiteriana',
+        titulo: 'Estrutura da comunidade',
         grupos: [
           {
-            titulo: '1. Liderança formal',
+            titulo: 'Liderança formal',
             campos: [
-              num('pastores', 'Pastores', 'Só os designados nos termos do art. 33 da CI (efetivos e auxiliares).', true),
-              num('licenciados', 'Licenciados', 'Licenciados nos termos do art. 124 da CI.'),
+              num('pastores', 'Pastores', 'Só efetivos, designados e auxiliares.', true),
+              num('licenciados', 'Licenciados', 'CI art. 124.'),
               num('presbiteros', 'Presbíteros', 'Com mandato em vigor; não conta os em disponibilidade.', true),
               num('diaconos', 'Diáconos', 'Com mandato em vigor.', true),
-              num('evangelistas', 'Evangelistas', 'Obreiros-evangelistas, conforme decisão do SC/IPB 2010.'),
-              num('missionarios', 'Missionários', 'Somente os que atendem ao art. 33 §4º da CI.'),
-              num('candidatos', 'Candidatos', 'Somente os que atendem ao art. 116 da CI.'),
+              num('evangelistas', 'Evangelistas', 'Obreiros-evangelistas (SC/IPB 2010).'),
+              num('missionarios', 'Missionários', 'Só os que atendem à CI art. 33 §4º.'),
+              num('candidatos', 'Candidatos', 'Só os que atendem à CI art. 116.'),
             ],
           },
           {
-            titulo: '2. Estrutura do trabalho',
+            titulo: 'Estrutura do trabalho',
             campos: [
-              num('congregacoes', 'Congregações da igreja', 'Congregações informadas nas fichas dos membros.', true),
-              num('pontos_pregacao', 'Pontos de pregação', 'Trabalhos iniciais com o propósito de se tornarem congregações (grupos familiares não contam).'),
-              num('escolas_dominicais', 'Escolas Dominicais', 'Em atividade, na sede, nas congregações e nos pontos de pregação (grupos do tipo Escola Dominical).', true),
-              num('professores_ed', 'Professores da Escola Dominical', 'Participantes com a função “Professor” na Escola Dominical.', true),
-              num('alunos_ed', 'Alunos da Escola Dominical (ano atual)', 'Participantes com a função “Aluno” durante o ano.', true),
+              principal(soEm(num('congregacoes', 'Congregações da igreja', 'As que aparecem na aba Congregações.', true), 'igreja')),
+              num('pontos_pregacao', 'Pontos de pregação', 'Trabalhos iniciais que devem tornar-se congregações (grupos familiares não contam).'),
+              num('escolas_dominicais', 'Escolas Dominicais', 'Em atividade, na sede, nas congregações e nos pontos de pregação.', true),
+              num('professores_ed', 'Professores da Escola Dominical', undefined, true),
+              num('alunos_ed', 'Alunos da Escola Dominical (ano atual)', 'Matriculados durante o ano.', true),
               num('alunos_ed_anterior', 'Alunos da Escola Dominical (ano anterior)', undefined, true),
             ],
           },
-          { titulo: '3. Departamentos internos', especial: 'departamentos', campos: [num('departamentos', 'Nº de departamentos', 'Sociedades internas, grupos familiares, comissões, juntas e ministérios em atividade (Funções da igreja).', true)] },
+          {
+            titulo: 'Departamentos internos',
+            especial: 'departamentos',
+            campos: [
+              ...DEPARTAMENTOS.flatMap(([k, r]) => [num(`dep_${k}_n`, `${r}: departamentos`, undefined, true), num(`dep_${k}_m`, `${r}: membros`, undefined, true)]),
+              total('departamentos', 'Total de departamentos', DEPARTAMENTOS.map(([k]) => `dep_${k}_n`), undefined, { formato: 'numero' }),
+              total('dep_membros', 'Total de membros', DEPARTAMENTOS.map(([k]) => `dep_${k}_m`), undefined, { formato: 'numero' }),
+            ],
+          },
         ],
       },
       {
         id: 'rol',
-        titulo: 'III – Rol de Membros',
+        titulo: 'Rol de membros',
         grupos: [
           {
-            titulo: 'Admissão de membros comungantes',
+            titulo: 'Admissão de comungantes',
             campos: [
               hmt('adm_com_profissao', 'Profissão de fé'),
               hmt('adm_com_profissao_batismo', 'Profissão de fé e batismo'),
@@ -76,27 +271,27 @@ export const MODELO = [
             total: 'Total de admissões (comungantes)',
           },
           {
-            titulo: 'Admissão de membros não comungantes',
-            campos: [hmt('adm_nc_batismo', 'Batismo'), hmt('adm_nc_transferencia', 'Transferência', 'Com os pais.'), hmt('adm_nc_jurisdicao', 'Jurisdição', 'Com os pais (ex officio).')],
+            titulo: 'Admissão de não comungantes',
+            campos: [hmt('adm_nc_batismo', 'Batismo'), hmt('adm_nc_transferencia', 'Transferência', 'Com os pais.'), hmt('adm_nc_jurisdicao', 'Jurisdição ex officio', 'Com os pais.')],
             total: 'Total de admissões (não comungantes)',
           },
           {
-            titulo: 'Demissão de membros comungantes',
+            titulo: 'Demissão de comungantes',
             campos: [
-              hmt('dem_com_transferencia', 'Transferência', 'Transferências efetivadas e jurisdição assumida por outra igreja.'),
+              hmt('dem_com_transferencia', 'Transferência', 'Efetivadas, e jurisdição assumida por outra igreja.'),
               hmt('dem_com_falecimento', 'Falecimento'),
               hmt('dem_com_exclusao', 'Exclusão', 'A pedido, por ausência ou por disciplina.'),
-              hmt('dem_com_ordenacao', 'Ordenação', 'Ordenados ao ministério (passam ao rol do Presbitério — CI art. 23 §3º).'),
+              hmt('dem_com_ordenacao', 'Ordenação', 'Passam ao rol do Presbitério (CI art. 23 §3º).'),
             ],
             total: 'Total de demissões (comungantes)',
           },
           {
-            titulo: 'Demissão de membros não comungantes',
+            titulo: 'Demissão de não comungantes',
             campos: [
               hmt('dem_nc_profissao', 'Profissão de fé', 'Passaram a comungantes.'),
               hmt('dem_nc_transferencia', 'Transferência', 'Com os pais.'),
               hmt('dem_nc_falecimento', 'Falecimento'),
-              hmt('dem_nc_exclusao', 'Exclusão', 'Inclui demissão por maioridade e a pedido dos pais (CI art. 24 c, e).'),
+              hmt('dem_nc_exclusao', 'Exclusão', 'Inclui maioridade e a pedido dos pais (CI art. 24 c, e).'),
             ],
             total: 'Total de demissões (não comungantes)',
           },
@@ -105,7 +300,7 @@ export const MODELO = [
             campos: [
               hmt('com_anterior', 'Comungantes (ano anterior)', 'Em 31 de dezembro do ano anterior.'),
               hmt('nc_anterior', 'Não comungantes (ano anterior)'),
-              hmt('com_atual', 'Comungantes (ano atual)', 'Em 31 de dezembro (ou hoje, no ano em curso). Sem o rol separado.'),
+              hmt('com_atual', 'Comungantes (ano atual)', 'Em 31 de dezembro (ou hoje, no ano em curso), sem o rol separado.'),
               hmt('nc_atual', 'Não comungantes (ano atual)'),
               hmt('rol_separado', 'Rol separado', 'Paradeiro ignorado (CI art. 23 §2º).'),
             ],
@@ -113,167 +308,65 @@ export const MODELO = [
           },
         ],
       },
-      {
-        id: 'financas',
-        titulo: 'IV – Informações Financeiras',
-        subtitulo: 'Movimento financeiro do ano (dados da Tesouraria)',
-        grupos: [
-          { titulo: 'Saldo anterior', campos: [moeda('saldo_anterior', 'Saldo anterior', 'Saldo trazido do ano anterior.')] },
-          {
-            titulo: 'Receitas',
-            campos: [
-              moeda('rec_dizimos', 'Dízimos e ofertas', 'Dízimos, contribuições regulares e ofertas sem destinação específica.'),
-              moeda('rec_especificas', 'Ofertas específicas', 'Ofertas com destinação (patrimônio, construção, causas de terceiros), empréstimos recebidos, rendimentos e recuperação de despesas.'),
-              total('rec_total', 'Total da receita anual', ['rec_dizimos', 'rec_especificas']),
-              total('rec_grande_total', 'Grande total', ['rec_total', 'saldo_anterior']),
-            ],
-          },
-          {
-            titulo: 'Despesas',
-            campos: [
-              moeda('desp_patrimonio', 'Patrimônio', 'Construção, aquisição de imóveis, instrumentos, máquinas, equipamentos e móveis.'),
-              moeda('desp_causas_locais', 'Causas locais', 'Folha, manutenção do culto, material, assistência social, aluguel, contas, impostos, sociedades internas, eventos, previdência, seguros.'),
-              moeda('desp_evangelismo', 'Evangelismo local', 'Divulgação, material, pregadores, transporte, locais e programas de mídia.'),
-              moeda('desp_missoes', 'Missões', 'Sustento e apoio a missões e missionários.'),
-              moeda('desp_sustento', 'Sustento pastoral', 'Côngruas e Fundo de Amparo Pastoral (FAP).'),
-              moeda('desp_verba_presbiterial', 'Verba presbiterial', 'Total transferido ao Presbitério no ano.'),
-              moeda('desp_dizimo_sc', 'Dízimo ao Supremo Concílio', '10% de dízimos e ofertas (sem as ofertas específicas).'),
-              total('desp_total', 'Total da despesa anual', ['desp_patrimonio', 'desp_causas_locais', 'desp_evangelismo', 'desp_missoes', 'desp_sustento', 'desp_verba_presbiterial', 'desp_dizimo_sc']),
-              moeda('saldo_seguinte', 'Saldo para o ano seguinte'),
-              total('desp_grande_total', 'Grande total', ['desp_total', 'saldo_seguinte']),
-            ],
-          },
-        ],
-      },
-      {
-        id: 'finais',
-        titulo: 'V – Informações Finais',
-        grupos: [
-          {
-            titulo: 'Secretário do Conselho',
-            campos: [
-              { ...txt('sec_nome', 'Nome'), auto: true },
-              { ...txt('sec_endereco', 'Endereço completo'), auto: true },
-              { ...txt('sec_celular', 'Celular'), auto: true },
-              { ...txt('sec_telefone', 'Telefone fixo'), auto: true },
-              { ...txt('sec_email', 'E-mail'), auto: true },
-            ],
-          },
-          { titulo: 'Local e data', campos: [{ ...txt('local', 'Local'), auto: true }, { id: 'data', rotulo: 'Data', tipo: 'data', auto: true }] },
-        ],
-      },
+      { id: 'financas', titulo: 'Movimento financeiro do ano', grupos: financas('') },
+      { id: 'previsao', titulo: 'Previsão orçamentária do ano seguinte', subtitulo: 'Votada pelo Conselho.', grupos: financas('prev_') },
     ],
   },
   {
-    parte: 'conselho',
-    titulo: 'Relatório do Conselho',
+    parte: 'geral',
+    titulo: 'Identificação e assinatura',
     secoes: [
       {
-        id: 'organizacao',
-        titulo: '2.1 – Organização',
+        id: 'identificacao',
+        titulo: 'Identificação',
+        subtitulo: 'Vem do cadastro da igreja. O que mudar aqui vale só para este relatório.',
         grupos: [
           {
             campos: [
-              txt('imoveis', 'Imóveis documentados', 'Casas, apartamentos, terrenos e templos da igreja e das congregações.', 3),
-              sn('inventario_moveis', 'Inventário de móveis e utensílios', 'Bens móveis da igreja e das congregações.'),
-              { ...sn('atualizacao_rol', 'Atualização do rol de membros', 'Admissões e demissões apuradas no fim do ano.'), auto: true },
-              sn('irenda', 'Declaração de Imposto de Renda', 'Obrigatória mesmo com a imunidade tributária.'),
-              sn('rais', 'RAIS', 'Anual para toda igreja com CNPJ, com ou sem empregados.'),
-              sn('dirf', 'DIRF'),
-              sn('inventario_atualizado', 'Inventário atualizado'),
-              num('congregacoes_c', 'Quantas congregações', undefined, true),
+              auto(txt('ident_nome', 'Nome', 'Como está no estatuto.')),
+              auto(txt('ident_logradouro', 'Endereço')),
+              auto(txt('ident_numero', 'Número')),
+              opcional(auto(txt('ident_complemento', 'Complemento'))),
+              auto(txt('ident_bairro', 'Bairro')),
+              auto(txt('ident_cidade', 'Cidade')),
+              auto(txt('ident_uf', 'UF')),
+              auto(txt('ident_cep', 'CEP')),
+              opcional(repete(txt('ident_caixa_postal', 'Caixa postal'))),
+              auto(txt('ident_telefone', 'Telefone (com DDD)')),
+              principal(opcional(repete(txt('ident_telefone2', 'Outro telefone')))),
+              auto(txt('ident_email', 'E-mail', 'Sem e-mail próprio, use o do pastor.')),
+              auto(dia('ident_data_organizacao', 'Data de organização')),
+              opcional(auto(txt('ident_cnpj', 'CNPJ'))),
+              opcional(auto(txt('ident_site', 'Site'))),
+              principal(auto(txt('ident_sinodo', 'Sínodo'))),
+              principal(repete(txt('ident_sigla_sinodo', 'Sigla do Sínodo'))),
+              principal(auto(txt('ident_presbiterio', 'Presbitério'))),
+              principal(repete(txt('ident_sigla_presbiterio', 'Sigla do Presbitério'))),
             ],
           },
         ],
       },
       {
-        id: 'espiritual',
-        titulo: '2.2 – Supervisão espiritual',
+        id: 'secretario',
+        titulo: 'Secretário do Conselho',
+        tipos: ['igreja', 'presbiterial'],
         grupos: [
           {
-            titulo: '1. Adoração e comunhão',
             campos: [
-              num('ceia_grupos', 'Nº de celebrações da Santa Ceia', 'Na igreja e nas congregações (atos pastorais “Ministração da Ceia”).', true),
-              num('ceia_individuos', 'Santa Ceia a indivíduos', 'Ministrada a quem não pôde ir ao culto (atos “Ceia a enfermo”).', true),
-            ],
-          },
-          {
-            titulo: '2. Evangelização e missões',
-            campos: [
-              num('atividades_evangelisticas', 'Nº de atividades evangelísticas', 'Atos pastorais de evangelização/missões no ano.', true),
-              num('textos_distribuidos', 'Textos distribuídos', 'Bíblias, Novos Testamentos, folhetos e outras publicações.'),
-              sn('missao_jmn', 'Trabalho missionário com a JMN'),
-              sn('missao_apmt', 'Trabalho missionário com a APMT'),
-              sn('missao_pmc', 'Trabalho missionário com o PMC'),
-              txt('missao_outra', 'Outra parceria missionária', 'Projeto, missão ou missionário fora da JMN, APMT e PMC.'),
-            ],
-          },
-          {
-            titulo: '3. Educação e aperfeiçoamento (capacitações realizadas)',
-            campos: [
-              num('cap_professores', 'Para professores de Escola Dominical'),
-              num('cap_musica', 'Para equipe de música'),
-              num('cap_oficiais', 'Para oficiais (presbíteros e diáconos)'),
-              num('cap_lideranca', 'Para liderança', 'Comissões, sociedades, tesouraria, secretaria.'),
-              num('grupos_corais', 'Nº de grupos corais'),
-              num('conjuntos_musicais', 'Nº de conjuntos musicais', 'Aprovados pelo Conselho.'),
-            ],
-          },
-          {
-            titulo: '4. Ação social e visitação',
-            campos: [
-              num('atos_beneficentes', 'Nº de atos beneficentes', 'Pela Junta Diaconal e demais departamentos.'),
-              num('visitas_oficiais', 'Nº de visitas feitas por presbíteros e diáconos', 'Visitas realizadas no Plano de visitação.', true),
+              ...[['nome', 'Nome'], ['logradouro', 'Endereço'], ['numero', 'Número'], ['complemento', 'Complemento', 1], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['cep', 'CEP'], ['celular', 'Celular'], ['telefone', 'Telefone residencial', 1], ['email', 'E-mail']]
+                .map(([k, r, op]) => principal({ ...auto(txt(`sec_${k}`, r)), ...(op ? { opcional: true } : {}) })),
             ],
           },
         ],
       },
-      {
-        id: 'administrativa',
-        titulo: '2.3 – Supervisão administrativa',
-        grupos: [
-          {
-            campos: [
-              sn('dizimo_dizimos', 'Dízimo dos dízimos', 'Enviado fielmente à Tesouraria da IPB durante o ano.'),
-              num('reunioes_conselho', 'Reuniões do Conselho', 'Do Conselho e do Tribunal do Conselho (atas do ano).', true),
-              num('reunioes_junta', 'Reuniões da Junta Diaconal'),
-              num('reunioes_assembleia', 'Reuniões da Assembleia Geral', 'Ordinárias e extraordinárias registradas.', true),
-              num('reunioes_mesa', 'Reuniões da Mesa Administrativa da Congregação Presbiterial'),
-              num('reunioes_comissao_contas', 'Reuniões da Comissão de Exame de Contas', 'O Modelo de Estatuto prevê reuniões trimestrais.'),
-              sn('balancetes_aprovados', 'Houve exame e aprovação dos balancetes da Tesouraria'),
-              { ...num('mandatos_vencer', 'Oficiais com mandato a vencer (no próximo ano)', 'Presbíteros e diáconos cujo mandato termina no ano seguinte.', true) },
-              sn('livros_sociedades', 'Houve aprovação dos livros e relatórios das Sociedades Internas'),
-              sn('conselheiros_sociedades', 'Houve nomeação de conselheiros para as Sociedades Internas'),
-              sn('causas_extralocais', 'Houve contribuição para causas extralocais'),
-              sn('previdencia_pastores', 'Contribuiu com a previdência social dos pastores'),
-              txt('reforma_construcao', 'Reforma e/ou construção em projeto ou em andamento', undefined, 2),
-            ],
-          },
-        ],
-      },
-      {
-        id: 'planejamento',
-        titulo: '2.4 – Planejamento estratégico',
-        grupos: [
-          {
-            campos: [
-              sn('tem_planejamento', 'A igreja tem planejamento estratégico?'),
-              txt('objetivos_alcancados', 'Objetivos alcançados', undefined, 3),
-              txt('objetivos_nao_alcancados', 'Objetivos não alcançados', undefined, 3),
-            ],
-          },
-        ],
-      },
-      {
-        id: 'patrimonio',
-        titulo: '2.5 – Patrimônio',
-        grupos: [{ campos: [sn('seguro', 'A igreja tem seguro do bem patrimonial?'), sn('alvara', 'Tem alvará de funcionamento?'), sn('bombeiros', 'Tem licença do Corpo de Bombeiros?'), sn('certificado_digital', 'Tem certificado digital?')] }],
-      },
+      { id: 'local', titulo: 'Local e data', grupos: [{ campos: [principal(auto(txt('local', 'Local'))), principal(auto(dia('data', 'Data')))] }] },
     ],
   },
 ];
 
-export const CAMPOS = new Map(MODELO.flatMap((p) => p.secoes.flatMap((s) => (s.grupos ?? []).flatMap((g) => g.campos ?? []))).map((c) => [c.id, c]));
+export const CAMPOS = camposDe(MODELO);
+/** No anexo de uma congregação: o relatório do Conselho e a identificação dela. */
+export const CAMPOS_ANEXO = new Map([...camposDe(MODELO.filter((p) => p.parte !== 'estatistica'))].filter(([, c]) => c.anexo !== false));
 
 // ------------------------------------------------------------------ cálculo a partir do Rol
 const ADM_COM = { profissao_fe: 'profissao', profissao_fe_batismo: 'profissao_batismo', carta_recebida: 'transferencia', jurisdicao_pedido: 'jurisdicao', jurisdicao_ex_officio: 'jurisdicao', restauracao: 'restauracao', designacao_presbiterio: 'designacao' };
@@ -367,9 +460,7 @@ export function calcular(ano) {
 
   // ---- Estrutura do trabalho
   const membrosAtuais = new Set(familias(fim).flatMap((f) => f.membros.map((m) => m.id)));
-  const congregacoes = new Set(pessoas.filter((p) => p.congregacao && membrosAtuais.has(p.id)).map((p) => p.congregacao.trim().toLowerCase()));
-  v.congregacoes = congregacoes.size;
-  v.congregacoes_c = congregacoes.size;
+  const congregacoes = new Map(pessoas.filter((p) => p.congregacao?.trim() && membrosAtuais.has(p.id)).map((p) => [chaveCongregacao(p.congregacao), p.congregacao.trim()]));
   const grupos = db().prepare('SELECT * FROM grupos WHERE ativo = 1').all();
   const ebd = grupos.filter((g) => g.tipo === 'ebd').map((g) => g.id);
   const participacoes = (ids, de, ate, funcao) =>
@@ -387,16 +478,28 @@ export function calcular(ano) {
   v.alunos_ed_anterior = matriculados('aluno', `${ano - 1}-01-01`, fimAnterior) || participacoes(ebd, `${ano - 1}-01-01`, fimAnterior, 'aluno');
   const departamentos = grupos
     .filter((g) => g.tipo !== 'ebd')
-    .map((g) => ({ id: g.id, nome: g.sigla ? `${g.sigla} – ${g.nome.replace(new RegExp(`^${g.sigla}\\s*[-–]?\\s*`), '')}` : g.nome, membros: participacoes([g.id], fim, fim, null) }))
+    .map((g) => ({ id: g.id, sigla: g.sigla?.trim().toUpperCase() ?? null, nome: g.sigla ? `${g.sigla} – ${g.nome.replace(new RegExp(`^${g.sigla}\\s*[-–]?\\s*`), '')}` : g.nome, membros: participacoes([g.id], fim, fim, null) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  v.departamentos = departamentos.length;
+  for (const [k] of DEPARTAMENTOS) {
+    const deste = departamentos.filter((d) => (DEPARTAMENTOS.some(([x, sigla]) => x !== 'outras' && sigla === d.sigla) ? d.sigla.toLowerCase() : 'outras') === k);
+    v[`dep_${k}_n`] = deste.length;
+    v[`dep_${k}_m`] = deste.reduce((t, d) => t + d.membros, 0);
+  }
 
   // ---- Relatório do Conselho
   const contaAtos = (tipo) => db().prepare('SELECT COUNT(*) n FROM atos_pastorais WHERE tipo = ? AND data >= ? AND data <= ?').get(tipo, inicio, fim).n;
   v.ceia_grupos = contaAtos('santa_ceia');
   v.ceia_individuos = contaAtos('ceia_enfermo');
-  v.atividades_evangelisticas = contaAtos('evangelizacao');
-  v.visitas_oficiais = db().prepare("SELECT COUNT(*) n FROM visitas WHERE status = 'realizada' AND visitante_tipo IN ('presbitero','diacono') AND realizada_em >= ? AND realizada_em <= ?").get(inicio, fim).n;
+  // Um mesmo trabalho pode estar nas Atividades e nos atos pastorais: em cada dia vale o maior dos dois.
+  v.atividades_evangelisticas = db()
+    .prepare(`SELECT COALESCE(SUM(m), 0) n FROM (SELECT MAX(q) m FROM (
+                SELECT data, COUNT(*) q FROM atos_pastorais WHERE tipo = 'evangelizacao' AND data BETWEEN :i AND :f GROUP BY data
+                UNION ALL SELECT r.data, COUNT(*) FROM atividade_registros r JOIN atividades a ON a.id = r.atividade_id WHERE a.categoria = 'evangelizacao' AND r.data BETWEEN :i AND :f GROUP BY r.data
+              ) GROUP BY data)`)
+    .get({ i: inicio, f: fim }).n;
+  const visitas = (oficiais) => db().prepare(`SELECT COUNT(*) n FROM visitas WHERE status = 'realizada' AND ${oficiais ? "visitante_tipo IN ('presbitero','diacono')" : "COALESCE(visitante_tipo, 'outro') = 'outro'"} AND realizada_em >= ? AND realizada_em <= ?`).get(inicio, fim).n;
+  v.visitas_oficiais = visitas(true);
+  v.visitas_outros = visitas(false);
   const reunioesAtas = db().prepare("SELECT COUNT(*) n FROM atas WHERE tipo IN ('ordinaria','extraordinaria') AND data >= ? AND data <= ?").get(inicio, fim).n;
   const reunioesAtos = db().prepare("SELECT COUNT(DISTINCT data) n FROM atos_pastorais WHERE tipo = 'reuniao_concilio' AND subtipo = 'conselho' AND data >= ? AND data <= ?").get(inicio, fim).n;
   v.reunioes_conselho = Math.max(reunioesAtas, reunioesAtos);
@@ -405,34 +508,56 @@ export function calcular(ano) {
     .prepare(`SELECT COALESCE(p.nome, o.nome_livre) AS nome, o.oficio, m.fim_previsto FROM mandatos m JOIN oficios o ON o.id = m.oficio_id LEFT JOIN pessoas p ON p.id = o.pessoa_id
               WHERE m.funcao IN ('presbitero','diacono') AND m.encerrado_em IS NULL AND m.fim_previsto >= ? AND m.fim_previsto <= ? ORDER BY m.fim_previsto`)
     .all(`${ano + 1}-01-01`, `${ano + 1}-12-31`);
-  v.mandatos_vencer = vencer.length;
+  v.mandatos_presbiteros = vencer.filter((m) => m.oficio === 'presbitero').length;
+  v.mandatos_diaconos = vencer.filter((m) => m.oficio === 'diacono').length;
   v.atualizacao_rol = 'sim';
 
-  // ---- Informações finais
+  // ---- Identificação e assinatura
+  const ig = db().prepare('SELECT * FROM igreja WHERE id = 1').get();
+  for (const k of ['nome', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'telefone', 'email', 'data_organizacao', 'cnpj', 'site', 'sinodo', 'presbiterio']) v[`ident_${k}`] = ig[k] ?? '';
+  const [rua, n, resto] = separarNumero(ig.endereco);
+  Object.assign(v, { ident_logradouro: rua, ident_numero: n });
+  // O que vem depois do número costuma ser o bairro (que tem campo próprio) ou o complemento.
+  if (!v.ident_complemento && resto && resto.toLowerCase() !== v.ident_bairro.toLowerCase()) v.ident_complemento = resto;
   const sec = cargoConselho('Secretário', fim);
   const sp = sec?.pessoa_id ? db().prepare('SELECT * FROM pessoas WHERE id = ?').get(sec.pessoa_id) : null;
   v.sec_nome = sec?.nome ?? '';
-  v.sec_endereco = sp ? [[sp.logradouro, sp.numero].filter(Boolean).join(', '), sp.complemento, sp.bairro, [sp.cidade, sp.uf].filter(Boolean).join('/'), sp.cep && `CEP ${sp.cep}`].filter(Boolean).join(' – ') : '';
+  for (const k of ['logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'email']) v[`sec_${k}`] = sp?.[k] ?? '';
   const celular = (t) => /^\D*\d{2}\D*9\d{4}/.test(String(t || '').replace(/^\D*55/, ''));
   const tels = sp ? [sp.telefone, sp.telefone2].filter(Boolean) : [];
   v.sec_celular = tels.find(celular) ?? tels[0] ?? '';
   v.sec_telefone = tels.find((t) => t !== v.sec_celular) ?? '';
-  v.sec_email = sp?.email ?? '';
   v.local = c.cidade ? `${c.cidade}${c.uf ? `/${c.uf}` : ''}` : '';
   v.data = hojeISO();
 
   return {
     valores: v,
     departamentos,
+    congregacoes,
     mandatosVencer: vencer.map((m) => ({ nome: comTitulo(m.oficio === 'presbitero' ? 'Presb.' : 'Diác.', m.nome), fim: m.fim_previsto })),
     conferencia: { transcricoes, restauracoesNoRol },
   };
 }
 
 // ------------------------------------------------------------------ valores salvos e totais
+const chaveCongregacao = (nome) => String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^congregacao\s+(da|de|do|das|dos)?\s*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'congregacao';
+
+/** Até a 1.7 alguns campos eram um só ou tinham outro tipo: aproveita o que dá sem adivinhar. */
+function deVersaoAnterior(v) {
+  const r = { ...v };
+  const passar = (de, para, fn = (x) => x) => {
+    if (de in r && !(para in r)) r[para] = fn(r[de]);
+  };
+  passar('textos_distribuidos', 'textos_outros');
+  passar('reforma_construcao', 'reforma_projeto');
+  for (const k of ['cap_professores', 'cap_musica', 'cap_oficiais', 'cap_lideranca']) if (typeof r[k] === 'number') r[k] = r[k] > 0 ? 'sim' : 'nao';
+  for (const [k, x] of Object.entries(r)) if (x === 'parcial') delete r[k];
+  return r;
+}
+
 export function salvos(ano) {
-  const r = db().prepare('SELECT valores, atualizado_em FROM relatorios_anuais WHERE ano = ?').get(ano);
-  return { valores: r ? JSON.parse(r.valores) : {}, atualizado_em: r?.atualizado_em ?? null };
+  const r = db().prepare('SELECT valores, anexos, atualizado_em FROM relatorios_anuais WHERE ano = ?').get(ano);
+  return { valores: r ? deVersaoAnterior(JSON.parse(r.valores)) : {}, anexos: r ? JSON.parse(r.anexos || '{}') : {}, atualizado_em: r?.atualizado_em ?? null };
 }
 
 const numero = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
@@ -440,10 +565,12 @@ const numero = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 /** Totais (receitas, despesas, admissões, demissões) e conferência do rol. */
 export function totais(valores) {
   const t = {};
+  const centavos = (x) => Math.round(x * 100) / 100;
   for (const [id, campo] of CAMPOS) {
     if (campo.tipo !== 'total') continue;
     // os totais podem depender de outros totais (grande total = total + saldo)
-    t[id] = campo.soma.reduce((s, k) => s + numero(t[k] ?? valores[k]), 0);
+    const somar = (ids) => ids.reduce((s, k) => s + numero(t[k] ?? valores[k]), 0);
+    t[id] = centavos(somar(campo.soma) - somar(campo.menos ?? []));
   }
   const soma = (prefixo) => {
     const s = vazio();
@@ -469,17 +596,42 @@ export function totais(valores) {
   return t;
 }
 
-/** Junta calculado e salvo: o salvo (digitado/ajustado) prevalece. */
+/** Tipo de comunidade: o escolhido neste ano ou, se ainda não houver, o do último relatório. */
+function tipoDe(ano, sv) {
+  if (TIPOS_COMUNIDADE[sv.valores.tipo_comunidade]) return sv.valores.tipo_comunidade;
+  for (const r of db().prepare('SELECT valores FROM relatorios_anuais WHERE ano < ? ORDER BY ano DESC').all(ano)) {
+    const t = JSON.parse(r.valores).tipo_comunidade;
+    if (TIPOS_COMUNIDADE[t]) return t;
+  }
+  return 'igreja';
+}
+
+/** Congregações do ano: as que têm membros no rol e as acrescentadas à mão (menos as retiradas). */
+function anexosDe(ano, doRol, sv, anteriores) {
+  const lista = new Map([...doRol].map(([chave, nome]) => [chave, { chave, nome, doRol: true }]));
+  for (const [chave, a] of Object.entries(sv.anexos)) if (!lista.has(chave)) lista.set(chave, { chave, nome: a.nome, doRol: false });
+  return [...lista.values()]
+    .filter((x) => !sv.anexos[x.chave]?.oculta)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    .map((x) => {
+      const calc = { ident_nome: /^congrega/i.test(x.nome) ? x.nome : `Congregação ${x.nome}`, atualizacao_rol: 'sim' };
+      return { ...x, ...juntar(CAMPOS_REPETE_ANEXO, calc, sv.anexos[x.chave]?.valores ?? {}, anteriores.map((a) => a.anexos[x.chave]?.valores ?? {})) };
+    });
+}
+// A congregação não tem cadastro próprio no Rol: o endereço e o contato do ano anterior se repetem.
+const CAMPOS_REPETE_ANEXO = new Map([...CAMPOS_ANEXO].map(([id, c]) => [id, id.startsWith('ident_') ? { ...c, auto: true, repete: true } : id === 'atualizacao_rol' ? c : { ...c, auto: false }]));
+
+/** Nomes das congregações do relatório daquele ano (para o relatório do ministro). */
+export const congregacoesDoAno = (ano) => anexosDe(ano, calcular(ano).congregacoes, salvos(ano), []).map((a) => a.nome);
+
+/** O relatório pronto para a tela: o que o Rol sabe, com o que foi escrito por cima. */
 export function relatorio(ano) {
   const calc = calcular(ano);
   const sv = salvos(ano);
-  const valores = { ...calc.valores };
-  const ajustados = [];
-  for (const [id, valor] of Object.entries(sv.valores)) {
-    if (!CAMPOS.has(id)) continue;
-    valores[id] = valor;
-    if (CAMPOS.get(id).auto && JSON.stringify(valor) !== JSON.stringify(calc.valores[id])) ajustados.push(id);
-  }
+  const anteriores = db().prepare('SELECT ano FROM relatorios_anuais WHERE ano < ? ORDER BY ano DESC').all(ano).map((x) => ({ ano: x.ano, ...salvos(x.ano) }));
+  const anexos = anexosDe(ano, calc.congregacoes, sv, anteriores);
+  calc.valores.congregacoes = anexos.length;
+  const { valores, calculados, ajustados, doAnoAnterior } = juntar(CAMPOS, calc.valores, sv.valores, anteriores.map((a) => a.valores));
   const t = totais(valores);
   // Conferência: anterior + admissões − demissões deve dar o rol atual (comungantes).
   const esperado = numero(valores.com_anterior?.t) + t.adm_com.t - t.dem_com.t;
@@ -487,17 +639,24 @@ export function relatorio(ano) {
   const conferencia = {
     comungantes: { esperado, informado: numero(valores.com_atual?.t) },
     naoComungantes: { esperado: esperadoNc, informado: numero(valores.nc_atual?.t) },
+    // Até a 1.7, "Dízimos e ofertas" era uma linha só.
+    dizimosJuntos: sv.valores.rec_dizimos > 0 && !('rec_ofertas' in sv.valores),
     ...calc.conferencia,
   };
-  const igreja = db().prepare('SELECT * FROM igreja WHERE id = 1').get();
   return {
     ano,
     ...referencias(ano),
+    tipo: tipoDe(ano, sv),
+    tipos: TIPOS_COMUNIDADE,
     modelo: MODELO,
-    igreja,
+    igreja: db().prepare('SELECT nome FROM igreja WHERE id = 1').get(),
     valores,
-    calculados: calc.valores,
+    calculados,
     ajustados,
+    doAnoAnterior,
+    anterior: anteriores.find((a) => a.ano === ano - 1)?.valores ?? {},
+    anexos,
+    camposAnexo: [...CAMPOS_ANEXO.keys()],
     totais: t,
     departamentos: calc.departamentos,
     mandatosVencer: calc.mandatosVencer,
@@ -506,30 +665,50 @@ export function relatorio(ano) {
   };
 }
 
-/** Valida e grava os valores digitados/ajustados. `null` em um campo volta ao valor calculado. */
+function gravar(ano, valores, anexos) {
+  db().prepare(`INSERT INTO relatorios_anuais (ano, valores, anexos, atualizado_em) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+                ON CONFLICT(ano) DO UPDATE SET valores = excluded.valores, anexos = excluded.anexos, atualizado_em = excluded.atualizado_em`).run(ano, JSON.stringify(valores), JSON.stringify(anexos));
+}
+
+/** Valida e grava os valores digitados/ajustados. `null` em um campo volta ao valor do Rol. */
 export function salvar(ano, novos) {
-  const atuais = salvos(ano).valores;
-  for (const [id, valor] of Object.entries(novos ?? {})) {
-    const campo = CAMPOS.get(id);
-    if (!campo || campo.tipo === 'total') continue;
-    if (valor === null || valor === undefined || valor === '') {
-      delete atuais[id];
-      continue;
-    }
-    let v = valor;
-    if (campo.tipo === 'numero') v = Math.max(0, Math.round(Number(valor)) || 0);
-    else if (campo.tipo === 'moeda') v = Math.round((Number(valor) || 0) * 100) / 100;
-    else if (campo.tipo === 'hmt') {
-      const h = Math.max(0, Math.round(Number(valor.h) || 0));
-      const m = Math.max(0, Math.round(Number(valor.m) || 0));
-      const t = Math.max(h + m, Math.round(Number(valor.t) || 0));
-      v = { h, m, t };
-    } else if (campo.tipo === 'simnao') v = ['sim', 'nao', 'parcial'].includes(valor) ? valor : null;
-    else if (campo.tipo === 'data') v = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null;
-    else v = String(valor).slice(0, campo.linhas > 1 ? 2000 : 300);
-    if (v === null) delete atuais[id];
-    else atuais[id] = v;
+  const sv = salvos(ano);
+  const valores = aplicar(CAMPOS, sv.valores, novos);
+  if (TIPOS_COMUNIDADE[novos?.tipo_comunidade]) valores.tipo_comunidade = novos.tipo_comunidade;
+  gravar(ano, valores, sv.anexos);
+}
+
+/** Anexo de uma congregação: grava respostas, acrescenta ou retira. */
+export function salvarAnexo(ano, chave, { valores, oculta } = {}) {
+  const sv = salvos(ano);
+  const atual = relatorio(ano).anexos.find((a) => a.chave === chave);
+  if (!atual) throw erro(404, 'Congregação não encontrada neste relatório.');
+  const a = sv.anexos[chave] ?? { nome: atual.nome, valores: {} };
+  sv.anexos[chave] = { nome: a.nome ?? atual.nome, valores: aplicar(CAMPOS_REPETE_ANEXO, a.valores ?? {}, valores), ...(oculta ? { oculta: true } : {}) };
+  gravar(ano, sv.valores, sv.anexos);
+}
+
+export function acrescentarAnexo(ano, nome) {
+  const limpo = String(nome ?? '').trim().slice(0, 120);
+  if (!limpo) throw erro(400, 'Informe o nome da congregação.');
+  const chave = chaveCongregacao(limpo);
+  if (relatorio(ano).anexos.some((a) => a.chave === chave)) throw erro(409, 'Esta congregação já está no relatório.');
+  const sv = salvos(ano);
+  sv.anexos[chave] = { nome: limpo, valores: sv.anexos[chave]?.valores ?? {} };
+  gravar(ano, sv.valores, sv.anexos);
+  return chave;
+}
+
+// ------------------------------------------------------------------ Excel e PDF da IPB
+/** Uma função de respostas por aba do modelo: Conselho, anexo de congregação e cadastro. */
+export function respostas(r, chaveAnexo = null) {
+  const geral = (id) => r.valores[id];
+  const doAnexo = (a) => (id) => (CAMPOS_ANEXO.has(id) ? a.valores[id] : ['ident_sinodo', 'ident_sigla_sinodo', 'ident_presbiterio', 'ident_sigla_presbiterio', 'local', 'data'].includes(id) ? r.valores[id] : null);
+  if (chaveAnexo) {
+    const a = r.anexos.find((x) => x.chave === chaveAnexo);
+    if (!a) throw erro(404, 'Congregação não encontrada neste relatório.');
+    return [null, doAnexo(a), null];
   }
-  db().prepare(`INSERT INTO relatorios_anuais (ano, valores, atualizado_em) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-                ON CONFLICT(ano) DO UPDATE SET valores = excluded.valores, atualizado_em = excluded.atualizado_em`).run(ano, JSON.stringify(atuais));
+  if (r.tipo === 'presbiteriana') return [null, geral, null];
+  return [geral, r.tipo === 'igreja' && r.anexos[0] ? doAnexo(r.anexos[0]) : null, geral];
 }

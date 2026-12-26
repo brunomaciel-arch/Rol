@@ -1,4 +1,4 @@
-// Gabinete pastoral (área com senha própria): aconselhamentos.
+// Gabinete pastoral (área com senha própria): aconselhamentos e relatório anual do ministro.
 //
 // • esboço: anotação ainda em preparo (não aparece no histórico de ninguém);
 // • efetuado: aconselhamento realizado — entra no histórico de cada membro ligado a ele.
@@ -11,6 +11,9 @@
 import { Router } from 'express';
 import { db, erro } from '../db.js';
 import { bancoArea, alterarArea } from '../areas.js';
+import { relatorioMinistro, salvarMinistro } from '../relatorioMinistro.js';
+import { preencher } from '../ipb/modelos.js';
+import { anoValido, enviarPlanilha } from './relatorio.js';
 
 export const gabinete = Router();
 const G = 'gabinete';
@@ -190,4 +193,32 @@ gabinete.get('/pessoa/:id', (req, res) => {
     .all(Number(req.params.id))
     .map((a) => ({ ...a, conselheiro: nomeConselheiro(a) }));
   res.json(lista);
+});
+
+// ---------------------------------------------------------------- relatório anual do ministro
+
+const oficioDe = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+
+gabinete.post('/relatorio/planilha', (req, res) => {
+  const ano = anoValido(req.body.ano);
+  const r = relatorioMinistro(bancoArea(G), ano, oficioDe(req.body.oficio));
+  if (!r.oficio) throw erro(409, 'Cadastre o ministro em Oficiais e governo.');
+  enviarPlanilha(res, `Relatorio do ministro ${ano}`, preencher('ministro', ano, [(id) => r.valores[id]]).arquivo());
+});
+
+gabinete.get('/relatorio/:ano/paginas', (req, res) => {
+  const ano = anoValido(req.params.ano);
+  const r = relatorioMinistro(bancoArea(G), ano, oficioDe(req.query.oficio));
+  if (!r.oficio) throw erro(409, 'Cadastre o ministro em Oficiais e governo.');
+  res.json({ titulo: `Relatório do ministro ${ano}`, paginas: preencher('ministro', ano, [(id) => r.valores[id]]).paginas() });
+});
+
+gabinete.get('/relatorio/:ano', (req, res) => res.json(relatorioMinistro(bancoArea(G), anoValido(req.params.ano), oficioDe(req.query.oficio))));
+
+gabinete.put('/relatorio/:ano', (req, res) => {
+  const ano = anoValido(req.params.ano);
+  const oficio = oficioDe(req.body.oficio);
+  if (!oficio || typeof req.body.valores !== 'object') throw erro(400, 'Nada para salvar.');
+  alterarArea(G, (b) => salvarMinistro(b, ano, oficio, req.body.valores));
+  res.json(relatorioMinistro(bancoArea(G), ano, oficio));
 });

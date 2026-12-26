@@ -133,8 +133,8 @@ export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos 
   const r = await inject(app, opcoes);
 
   // Toda alteração bem-sucedida é gravada, cifrada, no arquivo da igreja.
-  // (Pedidos que não mudam o banco — nuvem, destravar/fechar áreas — não regravam o arquivo.)
-  const semGravar = /^\/(nuvem\/|areas\/[^/]+\/(abrir|fechar)$)/.test(url);
+  // (Pedidos que não mudam o banco — nuvem, destravar/fechar áreas, gerar planilhas — não regravam o arquivo.)
+  const semGravar = /^\/(nuvem\/|areas\/[^/]+\/(abrir|fechar)$|relatorio-anual\/(planilha$|modelos\/)|gabinete\/relatorio\/planilha$)/.test(url);
   if (metodo !== 'GET' && r.statusCode < 400 && !semGravar) {
     try {
       persistir();
@@ -147,7 +147,7 @@ export async function atender({ metodo = 'GET', url, corpo, binario, cabecalhos 
   }
 
   // Alteração gravada: a nuvem envia depois de alguns segundos sem novas alterações.
-  if (metodo !== 'GET' && r.statusCode < 400) {
+  if (metodo !== 'GET' && r.statusCode < 400 && !/\/planilha$|^\/relatorio-anual\/modelos\//.test(url)) {
     try {
       nuvem().sincronia.alterado(perfil(), url);
     } catch (e) {

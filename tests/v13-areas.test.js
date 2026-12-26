@@ -86,7 +86,7 @@ test('tesouraria: lançamentos, saldos, transferência, balancete, fechamento e 
 
   const rel = await ok('GET', `/tesouraria/relatorio-presbiterio?ano=${ANO}`);
   assert.equal(rel.valores.rec_dizimos, 500);
-  assert.equal(rel.valores.rec_especificas, 123.45);
+  assert.equal(rel.valores.rec_missionarias, 123.45);
   assert.equal(rel.valores.desp_sustento, 300);
   assert.equal(rel.valores.saldo_anterior, 1000);
   assert.equal(rel.valores.saldo_seguinte, 1323.45);

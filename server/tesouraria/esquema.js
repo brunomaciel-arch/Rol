@@ -58,28 +58,37 @@ CREATE TABLE IF NOT EXISTS fechamentos (
 `;
 
 export const GRUPOS = {
-  rec_dizimos: { tipo: 'receita', rotulo: 'Dízimos e ofertas' },
-  rec_especificas: { tipo: 'receita', rotulo: 'Ofertas específicas e outras receitas' },
+  rec_dizimos: { tipo: 'receita', rotulo: 'Dízimos' },
+  rec_ofertas: { tipo: 'receita', rotulo: 'Ofertas' },
+  rec_missionarias: { tipo: 'receita', rotulo: 'Ofertas missionárias' },
+  rec_especificas: { tipo: 'receita', rotulo: 'Ofertas específicas' },
+  rec_financeiras: { tipo: 'receita', rotulo: 'Receitas financeiras' },
+  rec_emprestimos: { tipo: 'receita', rotulo: 'Empréstimos IPB / JPEF' },
+  rec_parcerias: { tipo: 'receita', rotulo: 'Parcerias' },
+  rec_outras: { tipo: 'receita', rotulo: 'Outras receitas' },
   desp_patrimonio: { tipo: 'despesa', rotulo: 'Patrimônio' },
   desp_causas_locais: { tipo: 'despesa', rotulo: 'Causas locais' },
   desp_evangelismo: { tipo: 'despesa', rotulo: 'Evangelismo local' },
   desp_missoes: { tipo: 'despesa', rotulo: 'Missões' },
+  desp_social: { tipo: 'despesa', rotulo: 'Ação social' },
   desp_sustento: { tipo: 'despesa', rotulo: 'Sustento pastoral' },
   desp_verba_presbiterial: { tipo: 'despesa', rotulo: 'Verba presbiterial' },
   desp_dizimo_sc: { tipo: 'despesa', rotulo: 'Dízimo ao Supremo Concílio' },
+  desp_emprestimos: { tipo: 'despesa', rotulo: 'Empréstimos IPB / JPEF' },
+  desp_outras: { tipo: 'despesa', rotulo: 'Outras despesas' },
 };
 
 // [nome, tipo, grupo, contribuicao]
 const CATEGORIAS_PADRAO = [
   ['Dízimos', 'receita', 'rec_dizimos', 1],
-  ['Ofertas dos cultos', 'receita', 'rec_dizimos', 0],
-  ['Ofertas da Escola Dominical', 'receita', 'rec_dizimos', 0],
-  ['Ofertas pessoais', 'receita', 'rec_dizimos', 1],
-  ['Ofertas missionárias', 'receita', 'rec_especificas', 1],
+  ['Ofertas dos cultos', 'receita', 'rec_ofertas', 0],
+  ['Ofertas da Escola Dominical', 'receita', 'rec_ofertas', 0],
+  ['Ofertas pessoais', 'receita', 'rec_ofertas', 1],
+  ['Ofertas missionárias', 'receita', 'rec_missionarias', 1],
   ['Ofertas para construção e patrimônio', 'receita', 'rec_especificas', 1],
   ['Doações com destinação', 'receita', 'rec_especificas', 0],
-  ['Rendimentos de aplicações', 'receita', 'rec_especificas', 0],
-  ['Outras receitas', 'receita', 'rec_especificas', 0],
+  ['Rendimentos de aplicações', 'receita', 'rec_financeiras', 0],
+  ['Outras receitas', 'receita', 'rec_outras', 0],
   ['Côngruas e sustento pastoral', 'despesa', 'desp_sustento', 0],
   ['Fundo de Amparo Pastoral (FAP)', 'despesa', 'desp_sustento', 0],
   ['Dízimo ao Supremo Concílio', 'despesa', 'desp_dizimo_sc', 0],
@@ -91,11 +100,11 @@ const CATEGORIAS_PADRAO = [
   ['Aluguel e condomínio', 'despesa', 'desp_causas_locais', 0],
   ['Manutenção e limpeza', 'despesa', 'desp_causas_locais', 0],
   ['Material de culto e Escola Dominical', 'despesa', 'desp_causas_locais', 0],
-  ['Assistência social (diaconia)', 'despesa', 'desp_causas_locais', 0],
+  ['Assistência social (diaconia)', 'despesa', 'desp_social', 0],
   ['Sociedades internas e eventos', 'despesa', 'desp_causas_locais', 0],
   ['Impostos e tarifas bancárias', 'despesa', 'desp_causas_locais', 0],
   ['Obras, móveis e equipamentos', 'despesa', 'desp_patrimonio', 0],
-  ['Outras despesas', 'despesa', 'desp_causas_locais', 0],
+  ['Outras despesas', 'despesa', 'desp_outras', 0],
 ];
 
 export function migrarTesouraria(banco) {
@@ -105,5 +114,12 @@ export function migrarTesouraria(banco) {
     CATEGORIAS_PADRAO.forEach(([nome, tipo, grupo, contrib], i) => ins.run(nome, tipo, grupo, contrib, i));
     banco.prepare("INSERT INTO contas (nome, tipo) VALUES ('Caixa (dinheiro)', 'caixa')").run();
   }
-  banco.prepare("INSERT INTO meta (chave, valor) VALUES ('versao', '1') ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run();
+  // v2 (Rol 1.8): o modelo da IPB separa dízimos, ofertas, missionárias, financeiras, ação social e outras.
+  // Só mudam as categorias que vieram prontas e continuam na linha antiga; as criadas pela igreja, não.
+  if (versao === '1') {
+    const antes = { rec_ofertas: 'rec_dizimos', rec_missionarias: 'rec_especificas', rec_financeiras: 'rec_especificas', rec_outras: 'rec_especificas', desp_social: 'desp_causas_locais', desp_outras: 'desp_causas_locais' };
+    const mudar = banco.prepare('UPDATE categorias SET grupo = ? WHERE nome = ? AND tipo = ? AND grupo = ?');
+    for (const [nome, tipo, grupo] of CATEGORIAS_PADRAO) if (antes[grupo]) mudar.run(grupo, nome, tipo, antes[grupo]);
+  }
+  banco.prepare("INSERT INTO meta (chave, valor) VALUES ('versao', '2') ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run();
 }

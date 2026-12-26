@@ -549,7 +549,7 @@ function Anual() {
       await api.put(`/relatorio-anual/${ano}`, { valores });
       setConfirmar(false);
       recarregarApp();
-      toast('ok', `Parte IV (finanças) do Relatório ao Presbitério de ${ano} preenchida com a tesouraria.`);
+      toast('ok', `Movimento financeiro do relatório ao Presbitério de ${ano} preenchido com a tesouraria.`);
     } catch (e) {
       toast('erro', (e as ApiErro).message);
     }
@@ -569,9 +569,9 @@ function Anual() {
           <QuadroAnual a={a} />
         </Cartao>
       )}
-      <Dialogo aberto={confirmar} aoFechar={() => setConfirmar(false)} titulo="Preencher o relatório" subtitulo={`Relatório ao Presbitério de ${ano} — parte IV`}
+      <Dialogo aberto={confirmar} aoFechar={() => setConfirmar(false)} titulo="Preencher o relatório" subtitulo={`Relatório anual da igreja, ${ano}: movimento financeiro`}
         rodape={<><Botao variante="fantasma" onClick={() => setConfirmar(false)}>Cancelar</Botao><Botao variante="primario" onClick={usarNoRelatorio}>Preencher</Botao></>}>
-        <p className="text-sm text-chumbo-300">Os valores de receitas, despesas e saldos da parte IV serão substituídos pelos totais da tesouraria em {ano}, somados pela linha do relatório escolhida em cada categoria. Os demais campos do relatório não mudam.</p>
+        <p className="text-sm text-chumbo-300">As receitas, as despesas e os saldos do relatório serão substituídos pelos totais da tesouraria em {ano}, somados pela linha do relatório escolhida em cada categoria. Os demais campos do relatório não mudam.</p>
       </Dialogo>
     </div>
   );
@@ -658,8 +658,10 @@ function Contribuicoes() {
 
 // ---------------- Contas e categorias ----------------
 const GRUPOS_ROTULO: Record<string, string> = {
-  rec_dizimos: 'Dízimos e ofertas', rec_especificas: 'Ofertas específicas e outras', desp_patrimonio: 'Patrimônio', desp_causas_locais: 'Causas locais',
-  desp_evangelismo: 'Evangelismo local', desp_missoes: 'Missões', desp_sustento: 'Sustento pastoral', desp_verba_presbiterial: 'Verba presbiterial', desp_dizimo_sc: 'Dízimo ao Supremo Concílio',
+  rec_dizimos: 'Dízimos', rec_ofertas: 'Ofertas', rec_missionarias: 'Ofertas missionárias', rec_especificas: 'Ofertas específicas', rec_financeiras: 'Receitas financeiras',
+  rec_emprestimos: 'Empréstimos IPB / JPEF', rec_parcerias: 'Parcerias', rec_outras: 'Outras receitas',
+  desp_patrimonio: 'Patrimônio', desp_causas_locais: 'Causas locais', desp_evangelismo: 'Evangelismo local', desp_missoes: 'Missões', desp_social: 'Ação social', desp_sustento: 'Sustento pastoral',
+  desp_verba_presbiterial: 'Verba presbiterial', desp_dizimo_sc: 'Dízimo ao Supremo Concílio', desp_emprestimos: 'Empréstimos IPB / JPEF', desp_outras: 'Outras despesas',
 };
 
 function ContasCategorias() {
@@ -725,7 +727,7 @@ function ContasCategorias() {
           ))}
         </ul>
       </Cartao>
-      <Cartao titulo="Categorias" subtitulo="Cada categoria entra numa linha da parte IV do Relatório ao Presbitério." acao={<Botao tamanho="sm" onClick={() => setCategoria({ tipo: 'receita', grupo: 'rec_dizimos', contribuicao: 0, ativa: 1 })}><Plus className="size-3.5" /> Categoria</Botao>}>
+      <Cartao titulo="Categorias" subtitulo="Cada categoria entra numa linha do movimento financeiro do relatório ao Presbitério." acao={<Botao tamanho="sm" onClick={() => setCategoria({ tipo: 'receita', grupo: 'rec_dizimos', contribuicao: 0, ativa: 1 })}><Plus className="size-3.5" /> Categoria</Botao>}>
         {(['receita', 'despesa'] as const).map((t) => (
           <div key={t} className="mb-4">
             <p className="rotulo-secao mb-1.5">{t === 'receita' ? 'Receitas' : 'Despesas'}</p>

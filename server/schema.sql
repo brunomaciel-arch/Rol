@@ -374,6 +374,7 @@ CREATE TABLE IF NOT EXISTS visitacao_responsaveis (
 CREATE TABLE IF NOT EXISTS relatorios_anuais (
   ano             INTEGER PRIMARY KEY,
   valores         TEXT NOT NULL DEFAULT '{}',   -- JSON { campo: valor }
+  anexos          TEXT NOT NULL DEFAULT '{}',   -- JSON { congregação: { nome, valores, oculta } }
   atualizado_em   TEXT
 );
 

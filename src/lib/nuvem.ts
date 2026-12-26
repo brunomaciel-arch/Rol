@@ -64,7 +64,7 @@ export const AREAS_TELA: Record<string, string> = {
   atas: 'Atas do Conselho',
   documentos: 'Cartas e certidões',
   oficios: 'Ofícios e documentos',
-  'relatorio-anual': 'Relatório ao Presbitério',
+  'relatorio-anual': 'Relatórios anuais',
   funcoes: 'Funções da igreja',
   pastoral: 'Área pastoral',
   ebd: 'Escola Dominical',

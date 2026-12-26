@@ -39,7 +39,7 @@ const SECOES: { id: string; rotulo: string; itens: ItemNav[] }[] = [
       { para: '/governo', rotulo: 'Oficiais e governo', icone: Landmark },
       { para: '/assembleias', rotulo: 'Assembleias', icone: Vote },
       { para: '/documentos', rotulo: 'Cartas e certidões', icone: FileText },
-      { para: '/relatorio-anual', rotulo: 'Relatório ao Presbitério', icone: ClipboardList },
+      { para: '/relatorio-anual', rotulo: 'Relatórios anuais', icone: ClipboardList },
     ],
   },
   {
