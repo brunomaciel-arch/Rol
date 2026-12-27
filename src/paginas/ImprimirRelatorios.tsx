@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiErro } from '../lib/api';
-import { calcularTotais, hmt, totalDoGrupo, valorTexto, type GrupoRel, type ParteRel, type RelatorioIgreja, type RelatorioMinistro, type Totais, type Valores } from '../lib/relatorioAnual';
+import { calcularTotais, hmt, totalDoGrupo, valorTexto, type GrupoRel, type RelatorioIgreja, type RelatorioMinistro, type Totais, type Valores } from '../lib/relatorioAnual';
 import { Erro, Moldura } from './Imprimir';
 
 interface Trecho { t: string; f?: string; tam?: number; cor?: string; b?: 1; i?: 1; u?: 1 }
@@ -16,7 +16,7 @@ interface Pagina {
   imagens: { x: number; y: number; w: number; h: number; src: string }[];
   caixas: { x: number; y: number; l: number; s: 0 | 1 }[];
 }
-interface Paginas { titulo: string; paginas: Pagina[] }
+interface Paginas { titulo: string; arquivo?: string; paginas: Pagina[] }
 
 const FAMILIA: Record<string, string> = { 'arial narrow': "'Arial Narrow', 'Liberation Sans Narrow', Arial, 'Liberation Sans', sans-serif", calibri: "Calibri, Carlito, Arial, 'Liberation Sans', sans-serif" };
 // A cor vai também numa variável: a impressão do aplicativo troca as cores de tudo, menos destas páginas.
@@ -85,7 +85,7 @@ function PaginaIPB({ p }: { p: Pagina }) {
   );
 }
 
-function Relatorio({ url, urlSimples, nome }: { url: string; urlSimples: string; nome: string }) {
+function Relatorio({ url, urlSimples, nome, congregacao }: { url: string; urlSimples: string; nome: string; congregacao?: string }) {
   const [p, setP] = useState<Paginas | null>(null);
   const [simples, setSimples] = useState<(RelatorioIgreja | RelatorioMinistro) | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -99,12 +99,12 @@ function Relatorio({ url, urlSimples, nome }: { url: string; urlSimples: string;
   if (simples) {
     return (
       <Moldura titulo={nome} nomeArquivo={nome} pronto margem="12mm 13mm" aviso="Esta é a versão simples. Para imprimir o formulário da IPB, volte e escolha o modelo em branco.">
-        <VersaoSimples r={simples} />
+        <VersaoSimples r={simples} congregacao={congregacao} />
       </Moldura>
     );
   }
   return (
-    <Moldura titulo={p?.titulo ?? nome} nomeArquivo={nome} pronto={!!p}>
+    <Moldura titulo={p?.titulo ?? nome} nomeArquivo={p?.arquivo ?? nome} pronto={!!p}>
       {p?.paginas.map((x, i) => <PaginaIPB key={i} p={x} />)}
     </Moldura>
   );
@@ -112,7 +112,9 @@ function Relatorio({ url, urlSimples, nome }: { url: string; urlSimples: string;
 
 export function ImprimirRelatorioAnual() {
   const { ano } = useParams();
-  return <Relatorio url={`/relatorio-anual/${ano}/paginas`} urlSimples={`/relatorio-anual/${ano}`} nome={`Relatorio da igreja ${ano}`} />;
+  const [q] = useSearchParams();
+  const c = q.get('congregacao') || undefined;
+  return <Relatorio url={`/relatorio-anual/${ano}/paginas${c ? `?congregacao=${encodeURIComponent(c)}` : ''}`} urlSimples={`/relatorio-anual/${ano}`} nome={`Relatorio da ${c ? 'congregacao' : 'igreja'} ${ano}`} congregacao={c} />;
 }
 
 export function ImprimirRelatorioMinistro() {
@@ -123,30 +125,24 @@ export function ImprimirRelatorioMinistro() {
 }
 
 // ---------------------------------------------------------------- versão simples (sem o modelo da IPB)
-function VersaoSimples({ r }: { r: RelatorioIgreja | RelatorioMinistro }) {
-  const igreja = 'anexos' in r ? r : null;
-  const tot = calcularTotais(r.modelo, r.valores);
-  const ordem = igreja ? ['geral', 'conselho', 'estatistica'] : ['pessoais', 'numeros', 'avaliacao'];
-  const partes = ordem.map((p) => r.modelo.find((x) => x.parte === p)!).filter((p) => !(igreja?.tipo === 'presbiteriana' && p.parte === 'estatistica'));
-  const blocos: { titulo: string; parte: ParteRel; valores: Valores }[] = partes.map((p) => ({ titulo: p.titulo, parte: p, valores: r.valores }));
-  if (igreja?.tipo === 'igreja') {
-    const c = r.modelo.find((p) => p.parte === 'conselho')!;
-    const filtrada = { ...c, secoes: c.secoes.map((s) => ({ ...s, grupos: s.grupos.map((g) => ({ ...g, campos: g.campos.filter((x) => igreja.camposAnexo.includes(x.id)) })).filter((g) => g.campos.length) })) };
-    for (const a of igreja.anexos) blocos.push({ titulo: `Anexo: ${a.nome}`, parte: filtrada, valores: a.valores });
-  }
+function VersaoSimples({ r, congregacao }: { r: RelatorioIgreja | RelatorioMinistro; congregacao?: string }) {
+  const igreja = 'anexos' in r;
+  const valores = (igreja && r.anexos.find((a) => a.chave === congregacao)?.valores) || r.valores;
+  const tot = calcularTotais(r.modelo, valores);
+  const partes = (igreja ? ['geral', 'conselho', 'estatistica'] : ['pessoais', 'numeros', 'avaliacao']).map((p) => r.modelo.find((x) => x.parte === p)!);
   return (
     <div className="papel-lista" style={{ fontSize: '9pt' }}>
-      {blocos.map((b, i) => (
+      {partes.map((p, i) => (
         <section key={i} className={i ? 'quebra' : undefined}>
           <div style={{ textAlign: 'center', borderBottom: '1.5px solid #000', paddingBottom: '2mm', marginBottom: '3mm' }}>
             <p style={{ margin: 0, fontSize: '8.5pt', letterSpacing: '0.08em' }}>IGREJA PRESBITERIANA DO BRASIL</p>
-            <h1 style={{ textTransform: 'uppercase' }}>{b.titulo}</h1>
-            <p style={{ margin: 0 }}>Ano: <b>{r.ano}</b> · {String((igreja ? r.valores.ident_nome : r.valores.nome) ?? '')}</p>
+            <h1 style={{ textTransform: 'uppercase' }}>{congregacao && p.parte === 'conselho' ? 'Relatório do Conselho: anexo da congregação' : p.titulo}</h1>
+            <p style={{ margin: 0 }}>Ano: <b>{r.ano}</b> · {String((igreja ? valores.ident_nome : valores.nome) ?? '')}</p>
           </div>
-          {b.parte.secoes.map((s) => <div key={s.id}><h2>{s.titulo}</h2>{s.grupos.map((g, j) => <GrupoSimples key={j} g={g} v={b.valores} tot={tot} />)}</div>)}
+          {p.secoes.map((s) => <div key={s.id}><h2>{s.titulo}</h2>{s.grupos.map((g, j) => <GrupoSimples key={j} g={g} v={valores} tot={tot} />)}</div>)}
         </section>
       ))}
-      <p style={{ marginTop: '18mm', textAlign: 'center' }}>_______________________________________________<br />{String((igreja ? r.valores.sec_nome : r.valores.assinatura) || 'Assinatura')}</p>
+      <p style={{ marginTop: '18mm', textAlign: 'center' }}>_______________________________________________<br />{String((igreja ? valores.sec_nome : valores.assinatura) || 'Assinatura')}</p>
     </div>
   );
 }

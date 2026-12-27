@@ -1,7 +1,9 @@
 // Relatório anual ao Presbitério (CI art. 68), nos modelos da IPB (CSM-IPB):
 //  • "Relatório do Conselho ou Mesa Administrativa";
-//  • "Anexo – Congregação da Igreja", um por congregação;
+//  • "Anexo – Congregação da Igreja";
 //  • "Informações Cadastrais e Estatísticas de Comunidade Presbiteriana".
+// Cada comunidade tem o seu arquivo: a igreja usa o Relatório do Conselho e o cadastro dela; cada congregação
+// da igreja, o Anexo e o cadastro dela.
 // Os campos marcados com `auto` vêm do Rol e podem ser ajustados; os demais são digitados.
 // Fonte das regras de contagem: Manual de Preenchimento dos Relatórios Eletrônicos da IPB
 // (Secretaria Executiva do SC/IPB).
@@ -16,17 +18,10 @@ import { matriculados, temClasses } from './ebd.js';
 import { aplicar, camposDe, dia, hmt, juntar, moeda, num, sn, total, txt } from './campos.js';
 import { separarNumero } from './ipb/mapas.js';
 
-export const TIPOS_COMUNIDADE = {
-  igreja: { rotulo: 'Igreja', texto: 'Tem Conselho próprio. Inclui um anexo para cada congregação.' },
-  presbiterial: { rotulo: 'Congregação presbiterial', texto: 'Ligada ao Presbitério. Usa a Mesa Administrativa no lugar do Conselho.' },
-  presbiteriana: { rotulo: 'Congregação presbiteriana', texto: 'De uma igreja-mãe. Gera só o anexo, para juntar ao relatório dela.' },
-};
-
 const auto = (c) => ({ ...c, auto: true });
 const opcional = (c) => ({ ...c, opcional: true });
 const repete = (c) => ({ ...c, auto: true, repete: true });
-const soEm = (c, ...tipos) => ({ ...c, tipos });
-const principal = (c) => ({ ...c, anexo: false });
+const daIgreja = (c) => ({ ...c, daIgreja: true });
 
 const RECEITAS = [
   ['dizimos', 'Dízimos', 'Contribuições regulares dos membros.'],
@@ -96,6 +91,7 @@ export const MODELO = [
               sn('irenda', 'Apresentou a declaração de Imposto de Renda?', 'Obrigatória mesmo com a imunidade tributária.'),
               sn('rais', 'Apresentou a RAIS?'),
               sn('dirf', 'Apresentou a DIRF?'),
+              daIgreja(num('congregacoes', 'Quantas congregações da igreja?', 'As que aparecem na aba Congregações. Vai também na estatística.', true)),
             ],
           },
         ],
@@ -156,11 +152,11 @@ export const MODELO = [
           {
             titulo: 'Reuniões',
             campos: [
-              principal(soEm(num('reunioes_conselho', 'Reuniões do Conselho', 'Das atas; inclui o Tribunal do Conselho.', true), 'igreja')),
-              principal(soEm(num('reunioes_junta', 'Reuniões da Junta Diaconal'), 'igreja')),
-              principal(soEm(num('reunioes_assembleia', 'Reuniões da Assembleia Geral', 'Das assembleias registradas.', true), 'igreja')),
-              principal(soEm(num('reunioes_mesa', 'Reuniões da Mesa Administrativa'), 'presbiterial')),
-              principal(soEm(num('reunioes_comissao_contas', 'Reuniões da Comissão de Exame de Contas', 'O Modelo de Estatuto prevê reuniões trimestrais.'), 'igreja', 'presbiterial')),
+              daIgreja(num('reunioes_conselho', 'Reuniões do Conselho', 'Das atas; inclui o Tribunal do Conselho.', true)),
+              daIgreja(num('reunioes_junta', 'Reuniões da Junta Diaconal')),
+              daIgreja(num('reunioes_assembleia', 'Reuniões da Assembleia Geral', 'Das assembleias registradas.', true)),
+              opcional(num('reunioes_mesa', 'Reuniões da Mesa Administrativa')),
+              daIgreja(num('reunioes_comissao_contas', 'Reuniões da Comissão de Exame de Contas', 'O Modelo de Estatuto prevê reuniões trimestrais.')),
             ],
           },
           {
@@ -172,8 +168,8 @@ export const MODELO = [
               sn('conselheiros_sociedades', 'Houve nomeação de conselheiros às sociedades?'),
               num('mandatos_presbiteros', 'Presbíteros com mandato a vencer no ano seguinte', undefined, true),
               num('mandatos_diaconos', 'Diáconos com mandato a vencer no ano seguinte', undefined, true),
+              opcional(auto({ ...txt('mandatos_quais', 'Quais oficiais?', 'Nomes de quem tem mandato a vencer. O formulário só tem uma linha para eles.'), max: 160 })),
               sn('causas_extralocais', 'Contribuiu para causas extralocais?'),
-              opcional({ ...txt('causas_quais', 'Quais causas extralocais?'), max: 70 }),
               sn('previdencia_pastores', 'Contribuiu com a previdência social do(s) pastor(es)?'),
               sn('fap', 'Contribuiu com o FAP?', 'Fundo de Amparo ao Pastor: 8% sobre a côngrua.'),
               sn('ipb_prev', 'Contribuiu com a IPB-PREV?'),
@@ -235,7 +231,6 @@ export const MODELO = [
           {
             titulo: 'Estrutura do trabalho',
             campos: [
-              principal(soEm(num('congregacoes', 'Congregações da igreja', 'As que aparecem na aba Congregações.', true), 'igreja')),
               num('pontos_pregacao', 'Pontos de pregação', 'Trabalhos iniciais que devem tornar-se congregações (grupos familiares não contam).'),
               num('escolas_dominicais', 'Escolas Dominicais', 'Em atividade, na sede, nas congregações e nos pontos de pregação.', true),
               num('professores_ed', 'Professores da Escola Dominical', undefined, true),
@@ -332,16 +327,17 @@ export const MODELO = [
               auto(txt('ident_uf', 'UF')),
               auto(txt('ident_cep', 'CEP')),
               opcional(repete(txt('ident_caixa_postal', 'Caixa postal'))),
+              opcional(repete(txt('ident_caixa_postal_cep', 'CEP da caixa postal'))),
               auto(txt('ident_telefone', 'Telefone (com DDD)')),
-              principal(opcional(repete(txt('ident_telefone2', 'Outro telefone')))),
+              opcional(repete(txt('ident_telefone2', 'Outro telefone'))),
               auto(txt('ident_email', 'E-mail', 'Sem e-mail próprio, use o do pastor.')),
               auto(dia('ident_data_organizacao', 'Data de organização')),
               opcional(auto(txt('ident_cnpj', 'CNPJ'))),
               opcional(auto(txt('ident_site', 'Site'))),
-              principal(auto(txt('ident_sinodo', 'Sínodo'))),
-              principal(repete(txt('ident_sigla_sinodo', 'Sigla do Sínodo'))),
-              principal(auto(txt('ident_presbiterio', 'Presbitério'))),
-              principal(repete(txt('ident_sigla_presbiterio', 'Sigla do Presbitério'))),
+              auto(txt('ident_sinodo', 'Sínodo')),
+              repete(txt('ident_sigla_sinodo', 'Sigla do Sínodo')),
+              auto(txt('ident_presbiterio', 'Presbitério')),
+              repete(txt('ident_sigla_presbiterio', 'Sigla do Presbitério')),
             ],
           },
         ],
@@ -349,24 +345,25 @@ export const MODELO = [
       {
         id: 'secretario',
         titulo: 'Secretário do Conselho',
-        tipos: ['igreja', 'presbiterial'],
         grupos: [
           {
             campos: [
-              ...[['nome', 'Nome'], ['logradouro', 'Endereço'], ['numero', 'Número'], ['complemento', 'Complemento', 1], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['cep', 'CEP'], ['celular', 'Celular'], ['telefone', 'Telefone residencial', 1], ['email', 'E-mail']]
-                .map(([k, r, op]) => principal({ ...auto(txt(`sec_${k}`, r)), ...(op ? { opcional: true } : {}) })),
+              ...[['nome', 'Nome'], ['logradouro', 'Endereço'], ['numero', 'Número'], ['complemento', 'Complemento', 1], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['cep', 'CEP'], ['celular', 'Celular'], ['telefone', 'Telefone residencial', 1], ['telefone_igreja', 'Telefone da igreja', 1], ['email', 'E-mail']]
+                .map(([k, r, op]) => ({ ...auto(txt(`sec_${k}`, r)), ...(op ? { opcional: true } : {}) })),
+              opcional(repete(txt('sec_caixa_postal', 'Caixa postal'))),
+              opcional(repete(txt('sec_caixa_postal_cep', 'CEP da caixa postal'))),
             ],
           },
         ],
       },
-      { id: 'local', titulo: 'Local e data', grupos: [{ campos: [principal(auto(txt('local', 'Local'))), principal(auto(dia('data', 'Data')))] }] },
+      { id: 'local', titulo: 'Local e data', grupos: [{ campos: [auto(txt('local', 'Local')), auto(dia('data', 'Data'))] }] },
     ],
   },
 ];
 
 export const CAMPOS = camposDe(MODELO);
-/** No anexo de uma congregação: o relatório do Conselho e a identificação dela. */
-export const CAMPOS_ANEXO = new Map([...camposDe(MODELO.filter((p) => p.parte !== 'estatistica'))].filter(([, c]) => c.anexo !== false));
+/** Na congregação, os mesmos campos; o endereço e o contato, que o Rol não guarda, repetem-se do ano anterior. */
+const CAMPOS_CONGREGACAO = new Map([...CAMPOS].map(([id, c]) => [id, id.startsWith('ident_') ? { ...c, auto: true, repete: true } : c]));
 
 // ------------------------------------------------------------------ cálculo a partir do Rol
 const ADM_COM = { profissao_fe: 'profissao', profissao_fe_batismo: 'profissao_batismo', carta_recebida: 'transferencia', jurisdicao_pedido: 'jurisdicao', jurisdicao_ex_officio: 'jurisdicao', restauracao: 'restauracao', designacao_presbiterio: 'designacao' };
@@ -443,10 +440,27 @@ export function movimentoRol(ano, { c, eventos, pessoas } = baseRol()) {
   return { valores: v, transcricoes, restauracoes, pessoas: pessoasDoAno.sort((a, b) => (a.data < b.data ? -1 : 1)) };
 }
 
-export function calcular(ano) {
+/** Presbíteros e diáconos cujo mandato termina no ano seguinte. */
+const mandatosAVencer = (ano) =>
+  db()
+    .prepare(`SELECT o.pessoa_id, COALESCE(p.nome, o.nome_livre) AS nome, o.oficio, m.fim_previsto FROM mandatos m JOIN oficios o ON o.id = m.oficio_id LEFT JOIN pessoas p ON p.id = o.pessoa_id
+              WHERE m.funcao IN ('presbitero','diacono') AND m.encerrado_em IS NULL AND m.fim_previsto >= ? AND m.fim_previsto <= ? ORDER BY m.fim_previsto`)
+    .all(`${ano + 1}-01-01`, `${ano + 1}-12-31`);
+const comNomeETitulo = (m) => ({ nome: comTitulo(m.oficio === 'presbitero' ? 'Presb.' : 'Diác.', m.nome), fim: m.fim_previsto });
+function resumoMandatos(vencer) {
+  // Uma linha só no formulário: com muitos nomes, ficam o primeiro e o último de cada um.
+  const nomes = vencer.map((m) => m.nome);
+  const curtos = nomes.map((n) => n.trim().split(/\s+/)).map((n) => (n.length > 2 ? `${n[0]} ${n.at(-1)}` : n.join(' ')));
+  return {
+    mandatos_presbiteros: vencer.filter((m) => m.oficio === 'presbitero').length,
+    mandatos_diaconos: vencer.filter((m) => m.oficio === 'diacono').length,
+    mandatos_quais: (nomes.join(' / ').length <= 100 ? nomes : curtos).join(' / ').slice(0, 160),
+  };
+}
+
+export function calcular(ano, base = baseRol()) {
   const { inicio, fim, fimAnterior } = referencias(ano);
-  const base = baseRol();
-  const { c, pessoas } = base;
+  const { c } = base;
   const rol = movimentoRol(ano, base);
   const v = rol.valores;
   const transcricoes = rol.transcricoes;
@@ -459,8 +473,6 @@ export function calcular(ano) {
   v.diaconos = oficios.filter((o) => o.oficio === 'diacono' && o.situacao === 'exercicio').length;
 
   // ---- Estrutura do trabalho
-  const membrosAtuais = new Set(familias(fim).flatMap((f) => f.membros.map((m) => m.id)));
-  const congregacoes = new Map(pessoas.filter((p) => p.congregacao?.trim() && membrosAtuais.has(p.id)).map((p) => [chaveCongregacao(p.congregacao), p.congregacao.trim()]));
   const grupos = db().prepare('SELECT * FROM grupos WHERE ativo = 1').all();
   const ebd = grupos.filter((g) => g.tipo === 'ebd').map((g) => g.id);
   const participacoes = (ids, de, ate, funcao) =>
@@ -504,12 +516,8 @@ export function calcular(ano) {
   const reunioesAtos = db().prepare("SELECT COUNT(DISTINCT data) n FROM atos_pastorais WHERE tipo = 'reuniao_concilio' AND subtipo = 'conselho' AND data >= ? AND data <= ?").get(inicio, fim).n;
   v.reunioes_conselho = Math.max(reunioesAtas, reunioesAtos);
   v.reunioes_assembleia = db().prepare('SELECT COUNT(*) n FROM assembleias WHERE data >= ? AND data <= ?').get(inicio, fim).n;
-  const vencer = db()
-    .prepare(`SELECT COALESCE(p.nome, o.nome_livre) AS nome, o.oficio, m.fim_previsto FROM mandatos m JOIN oficios o ON o.id = m.oficio_id LEFT JOIN pessoas p ON p.id = o.pessoa_id
-              WHERE m.funcao IN ('presbitero','diacono') AND m.encerrado_em IS NULL AND m.fim_previsto >= ? AND m.fim_previsto <= ? ORDER BY m.fim_previsto`)
-    .all(`${ano + 1}-01-01`, `${ano + 1}-12-31`);
-  v.mandatos_presbiteros = vencer.filter((m) => m.oficio === 'presbitero').length;
-  v.mandatos_diaconos = vencer.filter((m) => m.oficio === 'diacono').length;
+  const vencer = mandatosAVencer(ano);
+  Object.assign(v, resumoMandatos(vencer));
   v.atualizacao_rol = 'sim';
 
   // ---- Identificação e assinatura
@@ -527,14 +535,14 @@ export function calcular(ano) {
   const tels = sp ? [sp.telefone, sp.telefone2].filter(Boolean) : [];
   v.sec_celular = tels.find(celular) ?? tels[0] ?? '';
   v.sec_telefone = tels.find((t) => t !== v.sec_celular) ?? '';
+  v.sec_telefone_igreja = ig.telefone ?? '';
   v.local = c.cidade ? `${c.cidade}${c.uf ? `/${c.uf}` : ''}` : '';
   v.data = hojeISO();
 
   return {
     valores: v,
     departamentos,
-    congregacoes,
-    mandatosVencer: vencer.map((m) => ({ nome: comTitulo(m.oficio === 'presbitero' ? 'Presb.' : 'Diác.', m.nome), fim: m.fim_previsto })),
+    mandatosVencer: vencer.map(comNomeETitulo),
     conferencia: { transcricoes, restauracoesNoRol },
   };
 }
@@ -596,42 +604,56 @@ export function totais(valores) {
   return t;
 }
 
-/** Tipo de comunidade: o escolhido neste ano ou, se ainda não houver, o do último relatório. */
-function tipoDe(ano, sv) {
-  if (TIPOS_COMUNIDADE[sv.valores.tipo_comunidade]) return sv.valores.tipo_comunidade;
-  for (const r of db().prepare('SELECT valores FROM relatorios_anuais WHERE ano < ? ORDER BY ano DESC').all(ano)) {
-    const t = JSON.parse(r.valores).tipo_comunidade;
-    if (TIPOS_COMUNIDADE[t]) return t;
-  }
-  return 'igreja';
-}
-
 /** Congregações do ano: as que têm membros no rol e as acrescentadas à mão (menos as retiradas). */
-function anexosDe(ano, doRol, sv, anteriores) {
-  const lista = new Map([...doRol].map(([chave, nome]) => [chave, { chave, nome, doRol: true }]));
-  for (const [chave, a] of Object.entries(sv.anexos)) if (!lista.has(chave)) lista.set(chave, { chave, nome: a.nome, doRol: false });
-  return [...lista.values()]
-    .filter((x) => !sv.anexos[x.chave]?.oculta)
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .map((x) => {
-      const calc = { ident_nome: /^congrega/i.test(x.nome) ? x.nome : `Congregação ${x.nome}`, atualizacao_rol: 'sim' };
-      return { ...x, ...juntar(CAMPOS_REPETE_ANEXO, calc, sv.anexos[x.chave]?.valores ?? {}, anteriores.map((a) => a.anexos[x.chave]?.valores ?? {})) };
-    });
+function listaCongregacoes(ano, { pessoas } = baseRol(), anexos = salvos(ano).anexos) {
+  const noRol = new Set(familias(referencias(ano).fim).flatMap((f) => f.membros.map((m) => m.id)));
+  const lista = new Map(pessoas.filter((p) => p.congregacao?.trim() && noRol.has(p.id)).map((p) => [chaveCongregacao(p.congregacao), p.congregacao.trim()]).map(([chave, nome]) => [chave, { chave, nome, doRol: true }]));
+  for (const [chave, a] of Object.entries(anexos)) if (!lista.has(chave)) lista.set(chave, { chave, nome: a.nome, doRol: false });
+  return [...lista.values()].filter((x) => !anexos[x.chave]?.oculta).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
-// A congregação não tem cadastro próprio no Rol: o endereço e o contato do ano anterior se repetem.
-const CAMPOS_REPETE_ANEXO = new Map([...CAMPOS_ANEXO].map(([id, c]) => [id, id.startsWith('ident_') ? { ...c, auto: true, repete: true } : id === 'atualizacao_rol' ? c : { ...c, auto: false }]));
-
 /** Nomes das congregações do relatório daquele ano (para o relatório do ministro). */
-export const congregacoesDoAno = (ano) => anexosDe(ano, calcular(ano).congregacoes, salvos(ano), []).map((a) => a.nome);
+export const congregacoesDoAno = (ano) => listaCongregacoes(ano).map((a) => a.nome);
+
+/** O que o Rol sabe de uma congregação, pelos membros que têm o nome dela na ficha. */
+function calcularCongregacao(ano, { chave, nome }, base, igreja) {
+  const { inicio, fim, fimAnterior } = referencias(ano);
+  const v = { ident_nome: /^congrega/i.test(nome) ? nome : `Congregação ${nome}`, atualizacao_rol: 'sim' };
+  // Do mesmo presbitério, com o mesmo secretário (o do Conselho da igreja): pode ser trocado.
+  for (const id of CAMPOS.keys()) if (/^(sec_|local$|data$|ident_(sigla_)?(sinodo|presbiterio)$)/.test(id)) v[id] = igreja[id];
+  const daqui = base.pessoas.filter((p) => p.congregacao?.trim() && chaveCongregacao(p.congregacao) === chave);
+  if (!daqui.length) return { valores: v, mandatosVencer: [], conferencia: { transcricoes: 0, restauracoesNoRol: 0 } };
+  const ids = new Set(daqui.map((p) => p.id));
+  const rol = movimentoRol(ano, { ...base, pessoas: daqui });
+  Object.assign(v, rol.valores);
+  const emExercicio = (oficio) => oficiosDetalhados(fim).filter((o) => o.oficio === oficio && o.situacao === 'exercicio' && ids.has(o.pessoa_id)).length;
+  v.presbiteros = emExercicio('presbitero');
+  v.diaconos = emExercicio('diacono');
+  const vencer = mandatosAVencer(ano).filter((m) => ids.has(m.pessoa_id));
+  Object.assign(v, resumoMandatos(vencer));
+  const visitas = db().prepare("SELECT pessoa_id, visitante_tipo FROM visitas WHERE status = 'realizada' AND realizada_em BETWEEN ? AND ?").all(inicio, fim).filter((x) => ids.has(x.pessoa_id));
+  v.visitas_oficiais = visitas.filter((x) => ['presbitero', 'diacono'].includes(x.visitante_tipo)).length;
+  v.visitas_outros = visitas.filter((x) => (x.visitante_tipo ?? 'outro') === 'outro').length;
+  // Escola Dominical: só quando há matrículas de gente da congregação (sem elas, o Rol não sabe se há escola lá).
+  const alunos = (papel, de, ate) => new Set(db().prepare('SELECT pessoa_id FROM ebd_matriculas WHERE papel = ? AND inicio <= ? AND (fim IS NULL OR fim >= ?)').all(papel, ate, de).map((m) => m.pessoa_id).filter((id) => ids.has(id))).size;
+  const ed = { professores_ed: alunos('professor', fim, fim), alunos_ed: alunos('aluno', inicio, fim), alunos_ed_anterior: alunos('aluno', `${ano - 1}-01-01`, fimAnterior) };
+  if (ed.professores_ed || ed.alunos_ed || ed.alunos_ed_anterior) Object.assign(v, ed);
+  return { valores: v, mandatosVencer: vencer.map(comNomeETitulo), conferencia: { transcricoes: rol.transcricoes, restauracoesNoRol: rol.restauracoes.t } };
+}
 
 /** O relatório pronto para a tela: o que o Rol sabe, com o que foi escrito por cima. */
 export function relatorio(ano) {
-  const calc = calcular(ano);
+  const base = baseRol();
+  const calc = calcular(ano, base);
   const sv = salvos(ano);
   const anteriores = db().prepare('SELECT ano FROM relatorios_anuais WHERE ano < ? ORDER BY ano DESC').all(ano).map((x) => ({ ano: x.ano, ...salvos(x.ano) }));
-  const anexos = anexosDe(ano, calc.congregacoes, sv, anteriores);
-  calc.valores.congregacoes = anexos.length;
+  const lista = listaCongregacoes(ano, base, sv.anexos);
+  calc.valores.congregacoes = lista.length;
   const { valores, calculados, ajustados, doAnoAnterior } = juntar(CAMPOS, calc.valores, sv.valores, anteriores.map((a) => a.valores));
+  const anexos = lista.map((x) => {
+    const { valores: doRol, ...resto } = calcularCongregacao(ano, x, base, valores);
+    const antes = anteriores.map((a) => ({ ano: a.ano, valores: a.anexos[x.chave]?.valores ?? {} }));
+    return { ...x, ...resto, ...juntar(CAMPOS_CONGREGACAO, doRol, sv.anexos[x.chave]?.valores ?? {}, antes.map((a) => a.valores)), anterior: antes.find((a) => a.ano === ano - 1)?.valores ?? {} };
+  });
   const t = totais(valores);
   // Conferência: anterior + admissões − demissões deve dar o rol atual (comungantes).
   const esperado = numero(valores.com_anterior?.t) + t.adm_com.t - t.dem_com.t;
@@ -646,8 +668,6 @@ export function relatorio(ano) {
   return {
     ano,
     ...referencias(ano),
-    tipo: tipoDe(ano, sv),
-    tipos: TIPOS_COMUNIDADE,
     modelo: MODELO,
     igreja: db().prepare('SELECT nome FROM igreja WHERE id = 1').get(),
     valores,
@@ -656,7 +676,6 @@ export function relatorio(ano) {
     doAnoAnterior,
     anterior: anteriores.find((a) => a.ano === ano - 1)?.valores ?? {},
     anexos,
-    camposAnexo: [...CAMPOS_ANEXO.keys()],
     totais: t,
     departamentos: calc.departamentos,
     mandatosVencer: calc.mandatosVencer,
@@ -674,17 +693,16 @@ function gravar(ano, valores, anexos) {
 export function salvar(ano, novos) {
   const sv = salvos(ano);
   const valores = aplicar(CAMPOS, sv.valores, novos);
-  if (TIPOS_COMUNIDADE[novos?.tipo_comunidade]) valores.tipo_comunidade = novos.tipo_comunidade;
   gravar(ano, valores, sv.anexos);
 }
 
 /** Anexo de uma congregação: grava respostas, acrescenta ou retira. */
 export function salvarAnexo(ano, chave, { valores, oculta } = {}) {
   const sv = salvos(ano);
-  const atual = relatorio(ano).anexos.find((a) => a.chave === chave);
+  const atual = listaCongregacoes(ano).find((a) => a.chave === chave);
   if (!atual) throw erro(404, 'Congregação não encontrada neste relatório.');
   const a = sv.anexos[chave] ?? { nome: atual.nome, valores: {} };
-  sv.anexos[chave] = { nome: a.nome ?? atual.nome, valores: aplicar(CAMPOS_REPETE_ANEXO, a.valores ?? {}, valores), ...(oculta ? { oculta: true } : {}) };
+  sv.anexos[chave] = { nome: a.nome ?? atual.nome, valores: aplicar(CAMPOS_CONGREGACAO, a.valores ?? {}, valores), ...(oculta ? { oculta: true } : {}) };
   gravar(ano, sv.valores, sv.anexos);
 }
 
@@ -692,7 +710,7 @@ export function acrescentarAnexo(ano, nome) {
   const limpo = String(nome ?? '').trim().slice(0, 120);
   if (!limpo) throw erro(400, 'Informe o nome da congregação.');
   const chave = chaveCongregacao(limpo);
-  if (relatorio(ano).anexos.some((a) => a.chave === chave)) throw erro(409, 'Esta congregação já está no relatório.');
+  if (listaCongregacoes(ano).some((a) => a.chave === chave)) throw erro(409, 'Esta congregação já está no relatório.');
   const sv = salvos(ano);
   sv.anexos[chave] = { nome: limpo, valores: sv.anexos[chave]?.valores ?? {} };
   gravar(ano, sv.valores, sv.anexos);
@@ -700,15 +718,14 @@ export function acrescentarAnexo(ano, nome) {
 }
 
 // ------------------------------------------------------------------ Excel e PDF da IPB
-/** Uma função de respostas por aba do modelo: Conselho, anexo de congregação e cadastro. */
-export function respostas(r, chaveAnexo = null) {
-  const geral = (id) => r.valores[id];
-  const doAnexo = (a) => (id) => (CAMPOS_ANEXO.has(id) ? a.valores[id] : ['ident_sinodo', 'ident_sigla_sinodo', 'ident_presbiterio', 'ident_sigla_presbiterio', 'local', 'data'].includes(id) ? r.valores[id] : null);
-  if (chaveAnexo) {
-    const a = r.anexos.find((x) => x.chave === chaveAnexo);
+/** Uma função de respostas por aba do modelo (Conselho ou Mesa, Anexo, Cadastro e Estatística), de uma só comunidade. */
+export function respostas(r, chaveCong = null) {
+  if (chaveCong) {
+    const a = r.anexos.find((x) => x.chave === chaveCong);
     if (!a) throw erro(404, 'Congregação não encontrada neste relatório.');
-    return [null, doAnexo(a), null];
+    const dela = (id) => a.valores[id];
+    return [null, dela, dela];
   }
-  if (r.tipo === 'presbiteriana') return [null, geral, null];
-  return [geral, r.tipo === 'igreja' && r.anexos[0] ? doAnexo(r.anexos[0]) : null, geral];
+  const geral = (id) => r.valores[id];
+  return [geral, null, geral];
 }

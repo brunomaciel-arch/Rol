@@ -9,8 +9,8 @@ import { api, ApiErro, ponte } from '../lib/api';
 import { useApp, useToast } from '../lib/contexto';
 import { dataBR, tempoDesde } from '../lib/formato';
 import {
-  anoSugerido, brl, calcularTotais, campos, comEdicao, conferir, hmt, useRelatorio, valorTexto, vazio,
-  type CampoRel, type RelatorioIgreja, type RelatorioMinistro, type SecaoRel, type TipoComunidade, type Valor, type Valores,
+  anoSugerido, brl, calcularTotais, campos, camposDaSecao, comEdicao, conferir, hmt, useRelatorio, valorTexto, vazio,
+  type CampoRel, type Congregacao, type RelatorioIgreja, type RelatorioMinistro, type SecaoRel, type Valor, type Valores,
 } from '../lib/relatorioAnual';
 import { falta, GrupoCampos, ListaCampos, LinhaCampo, type Edicao } from '../components/CampoRelatorio';
 import { Confirmar } from '../components/Confirmar';
@@ -19,7 +19,9 @@ import { PortaoArea, PortaoCompacto, useArea } from '../components/PortaoArea';
 import { Abas, Botao, Cabecalho, Campo, Cartao, Carregando, Dialogo, Entrada, FalhaCarga, Selecao, Vazio, cx } from '../components/ui';
 
 type Aba = 'igreja' | 'ministro';
-type Parte = 'conselho' | 'congregacoes' | 'estatistica' | 'geral';
+const PARTES = ['conselho', 'estatistica', 'geral'] as const;
+type Parte = (typeof PARTES)[number];
+const SEM_EDICAO: Valores = {};
 
 /** Ano, aba e parte ficam no endereço: voltar da impressão cai no mesmo lugar. */
 function useLugar() {
@@ -41,7 +43,7 @@ export function RelatorioAnual() {
         subtitulo="Os modelos da IPB, preenchidos com o que o Rol já sabe. Podem ser gerados em qualquer época do ano, e todos os campos podem ser editados."
         acoes={<div ref={setAcoes} className="flex flex-wrap gap-2" />}
       />
-      <Abas<Aba> abas={[{ id: 'igreja', rotulo: 'Igreja' }, { id: 'ministro', rotulo: 'Ministro' }]} ativa={aba} aoMudar={(a) => ir({ aba: a })} />
+      <Abas<Aba> abas={[{ id: 'igreja', rotulo: 'Igreja e congregações' }, { id: 'ministro', rotulo: 'Ministro' }]} ativa={aba} aoMudar={(a) => ir({ aba: a })} />
       <div className="mt-6">
         {aba === 'igreja' ? <Igreja acoes={acoes} /> : <PortaoArea area="gabinete"><Ministro acoes={acoes} /></PortaoArea>}
       </div>
@@ -89,7 +91,7 @@ function Acoes({ alvo, children }: { alvo: HTMLDivElement | null; children: Reac
 
 const NIVEL = { ok: [CheckCircle2, 'text-emerald-400'], aviso: [TriangleAlert, 'text-amber-400'], erro: [OctagonAlert, 'text-red-400'] } as const;
 
-// ------------------------------------------------------------------ igreja
+// ------------------------------------------------------------------ igreja e congregações
 function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
   const nav = useNavigate();
   const toast = useToast();
@@ -98,19 +100,23 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
   const m = useModelos();
   const r = useRelatorio<RelatorioIgreja>(`/relatorio-anual/${ano}`);
   const [tesouraria, setTesouraria] = useState(false);
-  const { rel, valores } = r;
+  const { rel } = r;
+  // A igreja ou uma das congregações: mesma tela, respostas e arquivo próprios.
+  const cong = rel?.anexos.find((a) => a.chave === q.get('congregacao')) ?? null;
+  const base = cong ?? rel;
+  const editados = cong ? r.anexos[cong.chave] ?? SEM_EDICAO : r.editados;
+  const valores = useMemo(() => (base ? comEdicao(base, editados) : {}), [base, editados]);
   const tot = useMemo(() => (rel ? calcularTotais(rel.modelo, valores) : null), [rel, valores]);
   if (r.erro) return <FalhaCarga erro={r.erro} />;
-  if (!rel || !tot) return <Carregando />;
+  if (!rel || !base || !tot) return <Carregando />;
 
-  const tipo = (r.editados.tipo_comunidade as TipoComunidade) ?? rel.tipo;
-  const partes: Parte[] = tipo === 'igreja' ? ['conselho', 'congregacoes', 'estatistica', 'geral'] : tipo === 'presbiterial' ? ['conselho', 'estatistica', 'geral'] : ['conselho', 'geral'];
-  const parte = partes.find((p) => p === q.get('parte')) ?? 'conselho';
-  const secoesDe = (p: Parte) => (rel.modelo.find((x) => x.parte === p)?.secoes ?? []).filter((s) => !s.tipos || s.tipos.includes(tipo));
-  const esperado = (c: CampoRel) => !c.tipos || c.tipos.includes(tipo);
-  const contam = (p: Parte) => secoesDe(p).flatMap((s) => s.grupos.flatMap((g) => g.campos)).filter((c) => c.tipo !== 'total' && !c.opcional && esperado(c));
-  const contados = partes.flatMap(contam);
-  const e: Edicao = { base: rel, valores, editados: r.editados, tot, ano, anterior: rel.anterior, esperado, mudar: r.mudar };
+  const mudar = (id: string, v: Valor) => (cong ? r.mudarAnexo(cong.chave, id, v) : r.mudar(id, v));
+  const parte = PARTES.find((p) => p === q.get('parte')) ?? 'conselho';
+  const secoesDe = (p: Parte) => rel.modelo.find((x) => x.parte === p)?.secoes ?? [];
+  const esperado = (c: CampoRel) => !(cong && c.daIgreja);
+  const contam = (p: Parte) => secoesDe(p).flatMap(camposDaSecao).filter((c) => c.tipo !== 'total' && !c.opcional && esperado(c));
+  const contados = PARTES.flatMap(contam);
+  const e: Edicao = { base, valores, editados, tot, ano, anterior: base.anterior, esperado, mudar };
 
   const salvar = async () => {
     try {
@@ -123,7 +129,7 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
   };
   const irAoProximo = () => {
     if (proximoVazio()) return;
-    const outra = partes.find((p) => p !== parte && contam(p).some((c) => falta(c, e)));
+    const outra = PARTES.find((p) => p !== parte && contam(p).some((c) => falta(c, e)));
     if (!outra) return;
     ir({ parte: outra });
     setTimeout(proximoVazio, 150);
@@ -139,7 +145,7 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
       else toast('erro', (x as ApiErro).message);
     }
   };
-  const identAjustada = campos(rel.modelo).filter((c) => c.id in NO_CADASTRO && !vazio(valores[c.id]) && valores[c.id] !== rel.calculados[c.id]);
+  const identAjustada = cong ? [] : campos(rel.modelo).filter((c) => c.id in NO_CADASTRO && !vazio(valores[c.id]) && valores[c.id] !== rel.calculados[c.id]);
   const levarAoCadastro = async () => {
     const novo: Record<string, Valor> = {};
     for (const c of identAjustada) novo[NO_CADASTRO[c.id]] = valores[c.id];
@@ -153,15 +159,15 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
       toast('erro', (x as ApiErro).message);
     }
   };
-  const conferencia = conferir({ ...rel, tipo }, valores, tot);
+  const conferencia = conferir(rel.modelo, base, valores, tot);
   const extra = (c: CampoRel): ReactNode => {
-    if ((c.id === 'mandatos_presbiteros' || c.id === 'mandatos_diaconos') && rel.mandatosVencer.length) {
-      const nomes = rel.mandatosVencer.filter((x) => x.nome.startsWith(c.id === 'mandatos_presbiteros' ? 'Presb.' : 'Diác.')).map((x) => `${x.nome} (${dataBR(x.fim)})`);
+    if ((c.id === 'mandatos_presbiteros' || c.id === 'mandatos_diaconos') && base.mandatosVencer.length) {
+      const nomes = base.mandatosVencer.filter((x) => x.nome.startsWith(c.id === 'mandatos_presbiteros' ? 'Presb.' : 'Diác.')).map((x) => `${x.nome} (${dataBR(x.fim)})`);
       return nomes.length ? <span>{nomes.join(', ')}.</span> : null;
     }
     if (c.id === 'desp_dizimo_sc') {
       const sugerido = Math.round(((Number(valores.rec_dizimos) || 0) + (Number(valores.rec_ofertas) || 0)) * 10) / 100;
-      return sugerido > 0 && valores.desp_dizimo_sc !== sugerido ? <button type="button" onClick={() => r.mudar(c.id, sugerido)} className="ml-1 text-ouro-300 hover:text-ouro-200">Usar {brl(sugerido)}</button> : null;
+      return sugerido > 0 && valores.desp_dizimo_sc !== sugerido ? <button type="button" onClick={() => mudar(c.id, sugerido)} className="ml-1 text-ouro-300 hover:text-ouro-200">Usar {brl(sugerido)}</button> : null;
     }
     return null;
   };
@@ -170,8 +176,8 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
     <>
       <Acoes alvo={acoes}>
         <Botao disabled={!r.sujo} carregando={r.salvando} onClick={async () => (await salvar()) && toast('ok', 'Relatório salvo.')}><Save className="size-4" /> Salvar</Botao>
-        <Botao onClick={async () => (await salvar()) && nav(`/imprimir/relatorio-anual/${ano}`)}><Printer className="size-4" /> Imprimir ou PDF</Botao>
-        <BotaoExcel tipo="igreja" m={m} url="/relatorio-anual/planilha" corpo={{ ano }} antes={salvar} />
+        <Botao onClick={async () => (await salvar()) && nav(`/imprimir/relatorio-anual/${ano}${cong ? `?congregacao=${encodeURIComponent(cong.chave)}` : ''}`)}><Printer className="size-4" /> Imprimir ou PDF</Botao>
+        <BotaoExcel tipo="igreja" m={m} url="/relatorio-anual/planilha" corpo={{ ano, anexo: cong?.chave }} antes={salvar} rotulo={cong ? 'Excel da congregação' : 'Excel da igreja'} />
       </Acoes>
 
       <div className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -180,33 +186,24 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
       </div>
       {rel.emCurso && <p className="mb-6 flex gap-2.5 text-sm text-chumbo-300"><Info className="mt-0.5 size-4 shrink-0 text-sky-400" aria-hidden /> O ano ainda não terminou: os números são os de hoje, {dataBR(rel.fim)}. Gere o definitivo depois de 31 de dezembro.</p>}
 
-      <Cartao titulo="Este relatório é de" className="mb-6">
-        <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Tipo de comunidade">
-          {(Object.entries(rel.tipos) as [TipoComunidade, { rotulo: string; texto: string }][]).map(([id, t]) => (
-            <label key={id} className={cx('flex cursor-pointer gap-3 rounded-lg border px-4 py-3', id === tipo ? 'border-ouro-500/60 bg-carvao-750' : 'border-carvao-700 hover:border-chumbo-600')}>
-              <input type="radio" name="tipo" checked={id === tipo} onChange={() => r.mudar('tipo_comunidade', id)} className="mt-0.5 size-4 accent-ouro-500" />
-              <span><span className="block text-sm text-chumbo-200">{t.rotulo}</span><span className="mt-0.5 block text-xs text-chumbo-400">{t.texto}</span></span>
-            </label>
-          ))}
-        </div>
-      </Cartao>
+      <Escolher rel={rel} r={r} ano={ano} cong={cong} salvar={salvar} aoEscolher={(chave) => ir({ congregacao: chave ?? '' })} />
 
       <div className="mb-6">
         <Abas<Parte>
           ativa={parte}
           aoMudar={(p) => ir({ parte: p })}
-          abas={partes.map((p) => ({ id: p, rotulo: { conselho: tipo === 'presbiterial' ? 'Mesa Administrativa' : tipo === 'presbiteriana' ? 'Congregação' : 'Conselho', congregacoes: 'Congregações', estatistica: 'Cadastro e estatística', geral: 'Identificação e assinatura' }[p], ...(p === 'congregacoes' ? { n: rel.anexos.length } : {}) }))}
+          abas={PARTES.map((p) => ({ id: p, rotulo: { conselho: cong ? 'Congregação' : 'Conselho', estatistica: 'Cadastro e estatística', geral: 'Identificação e assinatura' }[p] }))}
         />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          {parte === 'congregacoes' ? <Congregacoes rel={rel} r={r} ano={ano} m={m} salvar={salvar} /> : secoesDe(parte).map((s) => (
+          {secoesDe(parte).map((s) => (
             <Cartao
-              key={s.id}
+              key={`${cong?.chave ?? ''}/${s.id}`}
               titulo={s.titulo}
-              subtitulo={s.subtitulo}
-              acao={s.id === 'financas' ? <Botao tamanho="sm" onClick={puxarTesouraria}><Wallet className="size-3.5" /> Preencher com a tesouraria</Botao>
+              subtitulo={cong && s.id === 'identificacao' ? 'O que você escrever aqui se repete no relatório do ano que vem.' : s.subtitulo}
+              acao={s.id === 'financas' && !cong ? <Botao tamanho="sm" onClick={puxarTesouraria}><Wallet className="size-3.5" /> Preencher com a tesouraria</Botao>
                 : s.id === 'identificacao' && identAjustada.length ? <Botao tamanho="sm" onClick={levarAoCadastro}>Atualizar o cadastro da igreja</Botao> : undefined}
             >
               <Grupos s={s} e={e} extra={extra} />
@@ -225,7 +222,7 @@ function Igreja({ acoes }: { acoes: HTMLDivElement | null }) {
             </Cartao>
           )}
           <CartaoModelo tipo="igreja" m={m} />
-          <button type="button" onClick={() => exportarCsv(rel, valores, tot, toast)} className="text-xs text-chumbo-400 hover:text-chumbo-200">Exportar uma planilha simples (CSV)</button>
+          <button type="button" onClick={() => exportarCsv(rel, cong?.nome ?? null, valores, tot, toast)} className="text-xs text-chumbo-400 hover:text-chumbo-200">Exportar uma planilha simples (CSV)</button>
         </div>
       </div>
 
@@ -251,30 +248,28 @@ const NO_CADASTRO: Record<string, string> = {
   ident_telefone: 'telefone', ident_email: 'email', ident_data_organizacao: 'data_organizacao', ident_cnpj: 'cnpj', ident_site: 'site', ident_sinodo: 'sinodo', ident_presbiterio: 'presbiterio',
 };
 
-async function exportarCsv(rel: RelatorioIgreja, valores: Valores, tot: ReturnType<typeof calcularTotais>, toast: (t: 'ok' | 'erro', m: string) => void) {
+async function exportarCsv(rel: RelatorioIgreja, congregacao: string | null, valores: Valores, tot: ReturnType<typeof calcularTotais>, toast: (t: 'ok' | 'erro', m: string) => void) {
   const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
   const linhas = [['Parte', 'Seção', 'Item', 'Homens', 'Mulheres', 'Total / Valor']];
   for (const p of rel.modelo) for (const s of p.secoes) for (const g of s.grupos) for (const c of g.campos) {
     const x = c.tipo === 'hmt' ? hmt(valores[c.id]) : null;
     linhas.push([p.titulo, `${s.titulo}${g.titulo ? ` / ${g.titulo}` : ''}`, c.rotulo, x ? String(x.h) : '', x ? String(x.m) : '', valorTexto(c, valores, tot)]);
   }
-  const r = await ponte().salvarTexto(`Relatorio ao Presbiterio ${rel.ano}.csv`, `\ufeff${linhas.map((l) => l.map(esc).join(';')).join('\r\n')}`);
+  const r = await ponte().salvarTexto(`Relatorio ao Presbiterio ${rel.ano}${congregacao ? ` - ${congregacao}` : ''}.csv`, `\ufeff${linhas.map((l) => l.map(esc).join(';')).join('\r\n')}`);
   if (r.caminho) toast('ok', `Planilha salva em ${r.caminho}`);
 }
 
-// ------------------------------------------------------------------ congregações
-function Congregacoes({ rel, r, ano, m, salvar }: { rel: RelatorioIgreja; r: ReturnType<typeof useRelatorio<RelatorioIgreja>>; ano: number; m: ReturnType<typeof useModelos>; salvar: () => Promise<boolean> }) {
+// ------------------------------------------------------------------ de quem é o relatório
+function Escolher({ rel, r, ano, cong, salvar, aoEscolher }: { rel: RelatorioIgreja; r: ReturnType<typeof useRelatorio<RelatorioIgreja>>; ano: number; cong: Congregacao | null; salvar: () => Promise<boolean>; aoEscolher: (chave: string | null) => void }) {
   const toast = useToast();
-  const [aberta, setAberta] = useState<string | null>(rel.anexos[0]?.chave ?? null);
   const [nova, setNova] = useState<string | null>(null);
   const [retirar, setRetirar] = useState(false);
-  const anexo = rel.anexos.find((a) => a.chave === aberta) ?? rel.anexos[0];
   const acrescentar = async () => {
     try {
       if (!(await salvar())) return;
       const x = await api.post<{ chave: string; relatorio: RelatorioIgreja }>(`/relatorio-anual/${ano}/anexos`, { nome: nova });
       r.setRel(x.relatorio);
-      setAberta(x.chave);
+      aoEscolher(x.chave);
       setNova(null);
     } catch (e) {
       toast('erro', (e as ApiErro).message);
@@ -282,50 +277,47 @@ function Congregacoes({ rel, r, ano, m, salvar }: { rel: RelatorioIgreja; r: Ret
   };
   const remover = async () => {
     setRetirar(false);
-    if (!(await salvar())) return;
-    r.setRel(await api.del<RelatorioIgreja>(`/relatorio-anual/${ano}/anexos/${anexo.chave}`));
-    setAberta(null);
+    if (!cong || !(await salvar())) return;
+    try {
+      r.setRel(await api.del<RelatorioIgreja>(`/relatorio-anual/${ano}/anexos/${cong.chave}`));
+      aoEscolher(null);
+    } catch (e) {
+      toast('erro', (e as ApiErro).message);
+    }
   };
-  const dialogo = (
-    <Dialogo aberto={nova !== null} aoFechar={() => setNova(null)} titulo="Acrescentar congregação" largura="max-w-md" rodape={<><Botao variante="fantasma" onClick={() => setNova(null)}>Cancelar</Botao><Botao variante="primario" disabled={!nova?.trim()} onClick={acrescentar}>Acrescentar</Botao></>}>
-      <Campo rotulo="Nome da congregação"><Entrada autoFocus value={nova ?? ''} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && nova?.trim() && acrescentar()} /></Campo>
-    </Dialogo>
-  );
-  if (!anexo) {
-    return (
-      <Cartao>
-        <Vazio titulo="Nenhuma congregação" texto="As que estão nas fichas dos membros aparecem aqui sozinhas. Você também pode acrescentar uma." acao={<Botao onClick={() => setNova('')}><Plus className="size-4" /> Acrescentar congregação</Botao>} />
-        {dialogo}
-      </Cartao>
-    );
-  }
-  const editados = r.anexos[anexo.chave] ?? {};
-  const e: Edicao = { base: anexo, valores: comEdicao(anexo, editados), editados, ano, esperado: () => false, mudar: (id, v) => r.mudarAnexo(anexo.chave, id, v) };
-  const secoes = [...rel.modelo.filter((p) => p.parte === 'geral'), ...rel.modelo.filter((p) => p.parte === 'conselho')]
-    .flatMap((p) => p.secoes)
-    .map((s) => ({ ...s, subtitulo: undefined, grupos: s.grupos.map((g) => ({ ...g, campos: g.campos.filter((c) => rel.camposAnexo.includes(c.id)) })).filter((g) => g.campos.length) }))
-    .filter((s) => s.grupos.length);
+  const opcoes = [{ chave: null as string | null, nome: rel.igreja.nome, texto: 'Igreja' }, ...rel.anexos.map((a) => ({ chave: a.chave as string | null, nome: a.nome, texto: 'Congregação' }))];
   return (
-    <>
-      <div className="flex flex-wrap items-end gap-3">
-        <Campo rotulo="Congregação" className="min-w-56 flex-1">
-          <Selecao value={anexo.chave} onChange={(x) => setAberta(x.target.value)}>{rel.anexos.map((a) => <option key={a.chave} value={a.chave}>{a.nome}</option>)}</Selecao>
-        </Campo>
-        <Botao onClick={() => setNova('')}><Plus className="size-4" /> Acrescentar</Botao>
-        <Botao variante="fantasma" onClick={() => setRetirar(true)} aria-label={`Retirar ${anexo.nome} do relatório`}><Trash2 className="size-4" /> Retirar</Botao>
-      </div>
-      {rel.anexos.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-carvao-700 px-4 py-3 text-sm text-chumbo-300">
-          <p className="max-w-md">O Excel da IPB tem lugar para um anexo: vai o de {rel.anexos[0].nome}. Os demais saem em arquivos próprios. O PDF traz todos.</p>
-          <BotaoExcel tipo="igreja" m={m} url="/relatorio-anual/planilha" corpo={{ ano, anexo: anexo.chave }} antes={salvar} rotulo="Excel deste anexo" secundario />
+    <Cartao
+      titulo="Este relatório é de"
+      subtitulo="Cada um tem o seu arquivo, com o cadastro e a estatística dele."
+      className="mb-6"
+      acao={
+        <div className="flex gap-1">
+          {cong && <Botao variante="fantasma" tamanho="sm" onClick={() => setRetirar(true)} aria-label={`Retirar ${cong.nome} do relatório`}><Trash2 className="size-3.5" /> Retirar</Botao>}
+          <Botao tamanho="sm" onClick={() => setNova('')}><Plus className="size-3.5" /> Acrescentar congregação</Botao>
         </div>
-      )}
-      {secoes.map((s) => <Cartao key={`${anexo.chave}-${s.id}`} titulo={s.titulo}><Grupos s={s} e={e} /></Cartao>)}
-      {dialogo}
-      <Confirmar aberto={retirar} titulo="Retirar do relatório" acao="Retirar" aoFechar={() => setRetirar(false)} aoConfirmar={remover}>
-        <p>{anexo.nome} sai do relatório de {ano}. As fichas dos membros não mudam, e você pode acrescentá-la de novo.</p>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="De quem é o relatório">
+        {opcoes.map((o) => {
+          const ativa = o.chave === (cong?.chave ?? null);
+          return (
+            <label key={o.chave ?? ''} className={cx('flex cursor-pointer gap-3 rounded-lg border px-4 py-3', ativa ? 'border-ouro-500/60 bg-carvao-750' : 'border-carvao-700 hover:border-chumbo-600')}>
+              <input type="radio" name="comunidade" checked={ativa} onChange={() => aoEscolher(o.chave)} className="mt-0.5 size-4 shrink-0 accent-ouro-500" />
+              <span className="min-w-0"><span className="block text-sm break-words text-chumbo-200">{o.nome}</span><span className="mt-0.5 block text-xs text-chumbo-400">{o.texto}</span></span>
+            </label>
+          );
+        })}
+      </div>
+      <Dialogo aberto={nova !== null} aoFechar={() => setNova(null)} titulo="Acrescentar congregação" largura="max-w-md" rodape={<><Botao variante="fantasma" onClick={() => setNova(null)}>Cancelar</Botao><Botao variante="primario" disabled={!nova?.trim()} onClick={acrescentar}>Acrescentar</Botao></>}>
+        <Campo rotulo="Nome da congregação" dica="As que estão nas fichas dos membros já aparecem sozinhas.">
+          <Entrada autoFocus value={nova ?? ''} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && nova?.trim() && acrescentar()} />
+        </Campo>
+      </Dialogo>
+      <Confirmar aberto={retirar} titulo="Retirar a congregação" acao="Retirar" aoFechar={() => setRetirar(false)} aoConfirmar={remover}>
+        <p>{cong?.nome} sai dos relatórios de {ano}. As fichas dos membros não mudam, e você pode acrescentá-la de novo.</p>
       </Confirmar>
-    </>
+    </Cartao>
   );
 }
 

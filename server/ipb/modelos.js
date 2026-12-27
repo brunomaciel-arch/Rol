@@ -54,7 +54,7 @@ export function guardarModelo(tipo, buf) {
   def.mapas.forEach((mapa, i) => {
     const f = m.folha(i);
     const { celulas } = mapa(() => null, null);
-    if (Object.keys(celulas).some((c) => !PLACEHOLDER.test(String(f.valor(c) ?? ''))) || f.temMarcaOriginal()) {
+    if (Object.keys(celulas).some((c) => !def.comuns.includes(c) && !PLACEHOLDER.test(String(f.valor(c) ?? ''))) || f.temMarcaOriginal()) {
       throw erro(422, 'Este arquivo já está preenchido. Escolha o modelo em branco: um relatório preenchido tem dados pessoais e o Rol não o guarda.');
     }
   });
@@ -86,6 +86,7 @@ export function preencher(tipo, ano, respostas) {
     for (const [ref, v] of Object.entries(celulas)) f.escrever(ref, v);
     for (const c of marcas) f.marcar(c);
     if (def.centralizar) f.centralizar(def.centralizar);
+    if (def.encolher) f.encolher(def.encolher[i]);
     f.finalizar();
     usadas.push(i);
   });

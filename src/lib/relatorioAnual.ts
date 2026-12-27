@@ -12,7 +12,7 @@ export interface CampoRel {
   auto?: boolean;
   repete?: boolean;
   opcional?: boolean;
-  tipos?: string[];
+  daIgreja?: boolean;
   opcoes?: Record<string, string>;
   dica?: string;
   linhas?: number;
@@ -32,7 +32,6 @@ export interface SecaoRel {
   titulo: string;
   subtitulo?: string;
   avaliacao?: boolean;
-  tipos?: string[];
   grupos: GrupoRel[];
 }
 export interface ParteRel {
@@ -54,12 +53,17 @@ export interface Respostas {
   ajustados: string[];
   doAnoAnterior: string[];
 }
-export interface Anexo extends Respostas {
+/** O que muda de uma comunidade para outra: a igreja ou cada congregação dela. */
+interface Comunidade extends Respostas {
+  anterior: Valores;
+  mandatosVencer: { nome: string; fim: string }[];
+  conferencia: { transcricoes: number; restauracoesNoRol: number; dizimosJuntos?: boolean };
+}
+export interface Congregacao extends Comunidade {
   chave: string;
   nome: string;
   doRol: boolean;
 }
-export type TipoComunidade = 'igreja' | 'presbiterial' | 'presbiteriana';
 interface Base extends Respostas {
   ano: number;
   fim: string;
@@ -68,15 +72,11 @@ interface Base extends Respostas {
   anterior: Valores;
   atualizado_em: string | null;
 }
-export interface RelatorioIgreja extends Base {
-  tipo: TipoComunidade;
-  tipos: Record<TipoComunidade, { rotulo: string; texto: string }>;
+export interface RelatorioIgreja extends Base, Comunidade {
+  anterior: Valores;
   igreja: { nome: string };
-  anexos: Anexo[];
-  camposAnexo: string[];
+  anexos: Congregacao[];
   departamentos: { id: number; nome: string; membros: number }[];
-  mandatosVencer: { nome: string; fim: string }[];
-  conferencia: { transcricoes: number; restauracoesNoRol: number; dizimosJuntos: boolean };
 }
 export interface RelatorioMinistro extends Base {
   ministros: { id: number; nome: string; ativo: boolean }[];
@@ -226,8 +226,7 @@ export interface Conferencia {
   texto: string;
 }
 /** O que conferir antes de entregar. */
-export function conferir(rel: RelatorioIgreja, v: Valores, tot: Totais): Conferencia[] {
-  if (rel.tipo === 'presbiteriana') return [];
+export function conferir(modelo: ParteRel[], { conferencia: conf }: Pick<RelatorioIgreja, 'conferencia'>, v: Valores, tot: Totais): Conferencia[] {
   const r: Conferencia[] = [];
   const pl = (q: number, um: string, varios: string) => `${q} ${q === 1 ? um : varios}`;
   for (const [nome, ant, atual, esperado, adm, dem] of [
@@ -239,16 +238,16 @@ export function conferir(rel: RelatorioIgreja, v: Valores, tot: Totais): Confere
     else if (esperado === atual) r.push({ nivel: 'ok', texto: `${nome}: ${conta}.` });
     else r.push({ nivel: 'erro', texto: `${nome}: ${conta}, mas o rol atual tem ${atual}. O modelo da IPB mostrará ${esperado}.` });
   }
-  if (r.some((x) => x.nivel === 'erro') && (rel.conferencia.transcricoes || rel.conferencia.restauracoesNoRol)) {
+  if (r.some((x) => x.nivel === 'erro') && (conf.transcricoes || conf.restauracoesNoRol)) {
     r.push({
       nivel: 'aviso',
       texto: [
-        rel.conferencia.transcricoes && `${pl(rel.conferencia.transcricoes, 'pessoa foi transcrita', 'pessoas foram transcritas')} do rol anterior neste ano e não ${rel.conferencia.transcricoes === 1 ? 'conta' : 'contam'} como admissão: some ao ano anterior.`,
-        rel.conferencia.restauracoesNoRol && `${pl(rel.conferencia.restauracoesNoRol, 'restauração', 'restaurações')} de quem já estava no rol.`,
+        conf.transcricoes && `${pl(conf.transcricoes, 'pessoa foi transcrita', 'pessoas foram transcritas')} do rol anterior neste ano e não ${conf.transcricoes === 1 ? 'conta' : 'contam'} como admissão: some ao ano anterior.`,
+        conf.restauracoesNoRol && `${pl(conf.restauracoesNoRol, 'restauração', 'restaurações')} de quem já estava no rol.`,
       ].filter(Boolean).join(' '),
     });
   }
-  const semSexo = campos(rel.modelo).filter((c) => c.tipo === 'hmt').reduce((s, c) => Math.max(s, hmt(v[c.id]).t - hmt(v[c.id]).h - hmt(v[c.id]).m), 0);
+  const semSexo = campos(modelo).filter((c) => c.tipo === 'hmt').reduce((s, c) => Math.max(s, hmt(v[c.id]).t - hmt(v[c.id]).h - hmt(v[c.id]).m), 0);
   if (semSexo > 0) r.push({ nivel: 'aviso', texto: `Há ${pl(semSexo, 'pessoa', 'pessoas')} sem sexo informado na ficha. O modelo da IPB só soma homens e mulheres.` });
 
   const { rec_total: rec = 0, desp_total: desp = 0, saldo_calculado: saldo = 0 } = tot.total;
@@ -263,7 +262,7 @@ export function conferir(rel: RelatorioIgreja, v: Valores, tot: Totais): Confere
       else r.push({ nivel: 'aviso', texto: `Dízimo ao Supremo Concílio: ${brl(enviado)}. 10% de dízimos e ofertas são ${brl(dizimo)}.` });
     }
   }
-  if (rel.conferencia.dizimosJuntos && vazio(v.rec_ofertas)) r.push({ nivel: 'aviso', texto: '“Dízimos” foi preenchido quando dízimos e ofertas eram uma linha só. Se for o caso, separe as ofertas.' });
+  if (conf.dizimosJuntos && vazio(v.rec_ofertas)) r.push({ nivel: 'aviso', texto: '“Dízimos” foi preenchido quando dízimos e ofertas eram uma linha só. Se for o caso, separe as ofertas.' });
   return r;
 }
 

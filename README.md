@@ -240,7 +240,7 @@ server/
 ├── oficios/modelos.js     modelos de ofícios, requerimento e comunicado
 ├── modelos.js             modelos de cartas, certidões, atas e termos; preenchimento e notas de rodapé
 ├── visitacao.js           famílias, prioridades, distribuição e geração do plano de visitação
-├── relatorio.js           relatório anual da igreja e anexos de congregação: campos, cálculo e totais
+├── relatorio.js           relatório anual da igreja e de cada congregação: campos, cálculo e totais
 ├── relatorioMinistro.js   relatório anual do ministro (guardado no gabinete pastoral)
 ├── campos.js              campos dos relatórios: tipos, validação e a regra "o que se escreve prevalece"
 ├── ipb/                   modelos da IPB: zip, planilha (preencher e desenhar), mapa das células, guarda do modelo
@@ -288,7 +288,7 @@ tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, co
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
 tests/temas.test.js        2 cenários (nomes aceitos, contraste do texto em cada tema)
 tests/v17-estatisticas.test.js 6 cenários (entradas e saídas, anos digitados, chamada, faltas, atividades, exportação)
-tests/v18-relatorios.test.js 11 cenários (edição de tudo, congregações, modelo em branco, Excel, relatório do ministro e sigilo)
+tests/v18-relatorios.test.js 14 cenários (edição de tudo, um arquivo por congregação, modelo em branco, Excel, relatório do ministro e sigilo)
 tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 
@@ -362,7 +362,8 @@ Na **Área pastoral → Plano de visitação**. Os membros do rol são agrupados
 
 *Conselho e secretaria → Relatórios anuais*, em qualquer época do ano. O Rol preenche **os formulários da própria IPB** e entrega o **Excel** e o **PDF** deles.
 
-- **Igreja (CI art. 68):** Relatório do Conselho ou Mesa Administrativa, anexo de cada congregação e Informações Cadastrais e Estatísticas (CSM-IPB 2021, v. 8.0). Escolhe-se de quem é o relatório: **igreja**, **congregação presbiterial** (Mesa Administrativa) ou **congregação presbiteriana** (só o anexo, para a igreja-mãe).
+- **Igreja (CI art. 68):** Relatório do Conselho e Informações Cadastrais e Estatísticas (CSM-IPB 2021, v. 8.0).
+- **Congregações da igreja:** cada uma tem **o seu próprio arquivo**, com o Anexo – Congregação e o cadastro e a estatística dela. O Rol calcula o rol, os oficiais e as visitas de cada congregação pelos membros que têm o nome dela na ficha; endereço e contato se repetem do ano anterior. Uma congregação sem membros no rol pode ser acrescentada à mão.
 - **Ministro (CI art. 36):** Relatório do Ministro Presbiteriano (CSM/IPB 2022, v. 2.0). Atos, doutrinação e visitas vêm da Área pastoral; os dados pessoais, da ficha e do ano anterior; ao lado das perguntas aparece **o que ele planejou no ano passado**. Fica **sob a senha do gabinete pastoral**.
 - **Tudo pode ser editado.** Cada campo mostra de onde veio (*do Rol*, *do ano anterior*, *digitado*, *a preencher*). O que se escreve prevalece, fica salvo por ano e pode ser desfeito com um clique; apagar um campo do Rol deixa-o em branco no relatório. Nada disso altera o rol nem o cadastro da igreja.
 - **Conferência:** conta do rol, saldo negativo, pessoas sem sexo na ficha, fechamento das finanças e dízimo ao Supremo Concílio (10% de dízimos e ofertas).

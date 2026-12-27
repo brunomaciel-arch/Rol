@@ -88,7 +88,7 @@ export function DialogoModelo({ tipo, m, aberto, aoFechar, aoGuardar }: { tipo: 
 }
 
 /** Botão do Excel: salva antes; sem o modelo, pede-o e continua. */
-export function BotaoExcel({ tipo, m, url, corpo, antes, rotulo = 'Excel da IPB preenchido', secundario }: { tipo: TipoModelo; m: Modelos; url: string; corpo: Record<string, unknown>; antes: () => Promise<boolean>; rotulo?: string; secundario?: boolean }) {
+export function BotaoExcel({ tipo, m, url, corpo, antes, rotulo = 'Excel da IPB preenchido' }: { tipo: TipoModelo; m: Modelos; url: string; corpo: Record<string, unknown>; antes: () => Promise<boolean>; rotulo?: string }) {
   const toast = useToast();
   const [pedir, setPedir] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -107,7 +107,7 @@ export function BotaoExcel({ tipo, m, url, corpo, antes, rotulo = 'Excel da IPB 
   };
   return (
     <>
-      <Botao variante={secundario ? 'secundario' : 'primario'} tamanho={secundario ? 'sm' : 'md'} carregando={ocupado} onClick={() => (m.modelos?.[tipo].guardado === false ? setPedir(true) : gerar())}><FileSpreadsheet className="size-4" /> {rotulo}</Botao>
+      <Botao variante="primario" carregando={ocupado} onClick={() => (m.modelos?.[tipo].guardado === false ? setPedir(true) : gerar())}><FileSpreadsheet className="size-4" /> {rotulo}</Botao>
       <DialogoModelo tipo={tipo} m={m} aberto={pedir} aoFechar={() => setPedir(false)} aoGuardar={() => { setPedir(false); gerar(); }} />
     </>
   );

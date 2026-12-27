@@ -42,7 +42,7 @@ function marcador(v) {
 const cabecalho = (v, ano, nome) => ({
   R3: ano, L4: v('ident_sinodo'), AC4: v('ident_sigla_sinodo'), L5: v('ident_presbiterio'), AC5: v('ident_sigla_presbiterio'),
   [nome]: v('ident_nome'), C9: v('ident_logradouro'), V9: v('ident_numero'), AA9: v('ident_complemento'),
-  C10: v('ident_bairro'), K10: v('ident_cidade'), S10: v('ident_uf'), U10: cep(v('ident_cep')), Y10: v('ident_caixa_postal'), AB10: null,
+  C10: v('ident_bairro'), K10: v('ident_cidade'), S10: v('ident_uf'), U10: cep(v('ident_cep')), Y10: v('ident_caixa_postal'), AB10: cep(v('ident_caixa_postal_cep')),
   E12: dataTexto(v('ident_data_organizacao')), K12: v('ident_cnpj'), U12: v('ident_site'),
 });
 
@@ -88,7 +88,7 @@ export function mapaConselho(v, ano) {
       Y27: n(v('grupos_corais')), Y28: n(v('conjuntos_musicais')), Y29: n(v('discipulados')),
       M32: n(v('atos_beneficentes')), V32: n(v('atos_outros')), M33: n(v('visitas_oficiais')), V33: n(v('visitas_outros')),
       M36: n(v('reunioes_conselho')), M37: n(v('reunioes_junta')), M38: n(v('reunioes_assembleia')), M39: n(v('reunioes_mesa')), M40: n(v('reunioes_comissao_contas')),
-      T42: n(vencer[0]), Z42: n(vencer[1]), R44: v('causas_quais'), A47: v('reforma_projeto'), P47: v('reforma_andamento'),
+      T42: n(vencer[0]), Z42: n(vencer[1]), R44: v('mandatos_quais'), A47: v('reforma_projeto'), P47: v('reforma_andamento'),
       A53: v('objetivos_alcancados'), A57: v('objetivos_nao_alcancados'), I64: v('local'), T64: data(v('data')),
     },
     marcas: m.marcas,
@@ -133,10 +133,14 @@ export function mapaCadastro(v, ano) {
     cel[`W${59 + i}`] = n(v(`prev_desp_${k}`));
   });
   const [cd, cn] = separarDdd(v('sec_celular'));
-  const [rd, rn] = separarDdd(v('sec_telefone'));
+  // O formulário tem um DDD só, o do celular: outro DDD vai junto do número.
+  const semDdd = (tel) => {
+    const [d, t] = separarDdd(tel);
+    return d && d !== cd ? `${d} ${t}` : t;
+  };
   Object.assign(cel, {
     F74: v('sec_nome'), C75: v('sec_logradouro'), V75: v('sec_numero'), AA75: v('sec_complemento'), C76: v('sec_bairro'), K76: v('sec_cidade'), S76: v('sec_uf'),
-    U76: cep(v('sec_cep')), Y76: null, AB76: null, C77: cd, E77: cn, K77: rd && rd !== cd ? `${rd} ${rn}` : rn, P77: null, V77: v('sec_email'), I79: v('local'), T79: data(v('data')),
+    U76: cep(v('sec_cep')), Y76: v('sec_caixa_postal'), AB76: cep(v('sec_caixa_postal_cep')), C77: cd, E77: cn, K77: semDdd(v('sec_telefone')), P77: semDdd(v('sec_telefone_igreja')), V77: v('sec_email'), I79: v('local'), T79: data(v('data')),
   });
   return { celulas: cel, marcas: [] };
 }
@@ -170,11 +174,18 @@ export function mapaMinistro(v, ano) {
   };
 }
 
-/** Como reconhecer cada modelo: rótulos que têm de estar no lugar (senão as respostas cairiam no campo errado). */
+/**
+ * `comuns`: ano, sínodo e presbitério, que o presbitério pode distribuir já escritos (não são dados de ninguém
+ * e o Rol escreve os seus por cima); `encolher`: respostas de uma linha só, cuja letra diminui se preciso.
+ *
+ * Como reconhecer cada modelo: rótulos que têm de estar no lugar (senão as respostas cairiam no campo errado).
+ */
 export const MODELOS = {
   igreja: {
+    comuns: ['R3', 'L4', 'AC4', 'L5', 'AC5'],
     rotulo: 'Relatório da igreja', versao: 'CSM-IPB 2021, versão 8.0',
     mapas: [mapaConselho, mapaConselho, mapaCadastro],
+    encolher: [['H25', 'R44'], ['H25', 'R44'], ['K77', 'P77']],
     marcos: [
       [0, 'I1', 'RELATÓRIO DO CONSELHO'], [0, 'A20', '2.1.1.'], [0, 'A35', '3.1.'], [0, 'A46', '3.13.'], [0, 'A56', '4.3.'], [0, 'A62', '5.2.'],
       [1, 'A8', 'Nome  da Congregação'], [1, 'A33', '2.4.2.'], [1, 'A62', '5.2.'],
@@ -182,6 +193,7 @@ export const MODELOS = {
     ],
   },
   ministro: {
+    comuns: ['B2', 'H2', 'J2', 'B3', 'H3'],
     rotulo: 'Relatório do ministro', versao: 'CSM/IPB 2022, versão 2.0',
     mapas: [mapaMinistro],
     centralizar: ['C108:D109', 'F108:H109', 'D110:H111'],

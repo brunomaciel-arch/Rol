@@ -4,9 +4,8 @@
 //  auto      o Rol calcula ou já conhece o valor (pode ser ajustado e desfeito)
 //  repete    sem valor no Rol, vale o do relatório do ano anterior (dados que mudam pouco)
 //  opcional  em branco não conta como "a preencher"
-//  tipos     só se espera resposta nestes tipos de comunidade
+//  daIgreja  numa congregação não se espera resposta (é do Conselho da igreja), mas se pode escrever
 //  max       tamanho do texto, quando o formulário da IPB só tem uma linha para ele
-//  anexo     false = no anexo de congregação vem do relatório principal (ou não se usa)
 
 export const hmt = (id, rotulo, dica) => ({ id, rotulo, tipo: 'hmt', auto: true, dica });
 export const num = (id, rotulo, dica, auto = false) => ({ id, rotulo, tipo: 'numero', auto, dica });

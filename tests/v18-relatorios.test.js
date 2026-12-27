@@ -34,13 +34,19 @@ function caixasDe(mapa) {
   for (const n of [0, 1]) for (const m of mapa((id) => (id.startsWith('mandatos') ? n : null), 2000).marcas) s.add(m);
   return [...s];
 }
-function modeloFalso(tipo, { celulas = {}, marcada = false } = {}) {
+function modeloFalso(tipo, { celulas = {}, marcada = false, anoLigado = false } = {}) {
   const z = new Map();
   const def = MODELOS[tipo];
   const FORM = { H55: 'SUM(H47:K54)', H56: 'SUM(H55+H45)', H69: 'SUM(H59:K68)', H70: 'H56-H69', L47: 'H47/H$55', M25: 'SUM(I25:L25)' };
   z.set('xl/workbook.xml', `<workbook xmlns:r="r"><sheets>${def.mapas.map((_, i) => `<sheet name="Aba ${i + 1}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="1"/></workbook>`);
   z.set('xl/_rels/workbook.xml.rels', `<Relationships>${def.mapas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="t" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`);
   z.set('xl/styles.xml', '<styleSheet><fonts><font><sz val="10"/><name val="Arial"/></font></fonts><fills><fill><patternFill patternType="none"/></fill></fills><borders><border><left/><right/><top style="thin"/><bottom/></border></borders><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment horizontal="left" vertical="justify" wrapText="1" indent="2"/><protection locked="0"/></xf></cellXfs></styleSheet>');
+  if (anoLigado) {
+    // Como no arquivo de 2025: o ano do cadastro é uma fórmula, e o arquivo traz a lista de fórmulas.
+    z.set('[Content_Types].xml', '<Types><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/calcChain.xml" ContentType="c"/><Override PartName="/xl/workbook.xml" ContentType="w"/></Types>');
+    z.set('xl/_rels/workbook.xml.rels', z.get('xl/_rels/workbook.xml.rels').replace('</Relationships>', '<Relationship Id="rId9" Type="calc" Target="calcChain.xml"/></Relationships>'));
+    z.set('xl/calcChain.xml', '<calcChain><c r="R3" i="3"/><c r="H55"/></calcChain>');
+  }
   def.mapas.forEach((mapa, i) => {
     const caixas = caixasDe(mapa);
     const cels = new Map();
@@ -50,6 +56,7 @@ function modeloFalso(tipo, { celulas = {}, marcada = false } = {}) {
     for (const [f, c, t] of def.marcos) if (f === i) por(c, `<c r="${c}" s="0" t="inlineStr"><is><t>${t} &amp; mais</t></is></c>`);
     if (i === 2) for (const [c, f] of Object.entries(FORM)) por(c, `<c r="${c}" s="0"><f>${f}</f><v>0</v></c>`);
     if (i === 0) for (const [c, t] of Object.entries(celulas)) por(c, `<c r="${c}" s="1" t="inlineStr"><is><t>${t}</t></is></c>`);
+    if (i === 2 && anoLigado) por('R3', '<c r="R3" s="1"><f>Aba2!R3</f><v>0</v></c>');
     const linhas = Map.groupBy([...cels.entries()], ([r]) => Number(/\d+/.exec(r)[0]));
     const rows = [...linhas.entries()].sort((a, b) => a[0] - b[0]).map(([l, cs]) => `<row r="${l}" ht="17" customHeight="1">${cs.sort((a, b) => coluna(/[A-Z]+/.exec(a[0])[0]) - coluna(/[A-Z]+/.exec(b[0])[0])).map(([, x]) => x).join('')}</row>`).join('');
     const ctl = caixas.map((c, k) => {
@@ -59,7 +66,7 @@ function modeloFalso(tipo, { celulas = {}, marcada = false } = {}) {
       z.set(`xl/ctrlProps/c${i}_${k}.xml`, `<formControlPr objectType="CheckBox"${marcada && k === 0 ? ' checked="Checked"' : ''}/>`);
       return `<control shapeId="${1000 + k}" r:id="rId${k + 10}" name="x"><controlPr><anchor>${p('from', col, lin)}${p('to', col + 1, lin + 1)}</anchor></controlPr></control>`;
     });
-    z.set(`xl/worksheets/sheet${i + 1}.xml`, `<worksheet><sheetFormatPr defaultRowHeight="17"/><cols><col min="1" max="30" width="8"/></cols><sheetData>${rows}</sheetData><sheetProtection sheet="1"/><legacyDrawing r:id="rId3"/><controls>${ctl.join('')}</controls></worksheet>`);
+    z.set(`xl/worksheets/sheet${i + 1}.xml`, `<worksheet><sheetFormatPr defaultRowHeight="17"/><cols><col min="1" max="30" width="8"/></cols><sheetData>${rows}</sheetData><sheetProtection sheet="1"/>${tipo === 'igreja' ? '<mergeCells count="4"><mergeCell ref="H25:AD25"/><mergeCell ref="R44:AD44"/><mergeCell ref="K77:N77"/><mergeCell ref="P77:S77"/></mergeCells>' : ''}<legacyDrawing r:id="rId3"/><controls>${ctl.join('')}</controls></worksheet>`);
     z.set(`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<Relationships><Relationship Id="rId3" Type="v" Target="../drawings/v${i}.vml"/>${caixas.map((_, k) => `<Relationship Id="rId${k + 10}" Type="c" Target="../ctrlProps/c${i}_${k}.xml"/>`).join('')}</Relationships>`);
     z.set(`xl/drawings/v${i}.vml`, `<xml>${caixas.map((_, k) => `<v:shape id="_x0000_s${1000 + k}"><x:ClientData ObjectType="Checkbox"></x:ClientData></v:shape>`).join('')}</xml>`);
   });
@@ -101,7 +108,6 @@ test('endereço e telefone vão separados para o formulário', () => {
 
 test('tudo o que o Rol preenche pode ser editado, apagado e desfeito', async () => {
   let r = await ok('GET', `/relatorio-anual/${ANO}`);
-  assert.equal(r.tipo, 'igreja');
   assert.equal(r.valores.ident_logradouro, 'Rua do Sol');
   assert.equal(r.valores.ident_numero, '45');
   assert.equal(r.valores.congregacoes, 1);
@@ -140,15 +146,13 @@ test('finanças: contas do modelo novo, campos antigos aproveitados e valores in
   assert.equal(r.conferencia.dizimosJuntos, true);
 });
 
-test('tipo de comunidade, siglas e endereço da congregação passam para o ano seguinte', async () => {
-  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { ident_sigla_sinodo: 'STE', tipo_comunidade: 'presbiterial' }, anexos: { pina: { ident_logradouro: 'Rua do Mar', ceia_grupos: 4 } } });
+test('siglas e endereço da congregação passam para o ano seguinte', async () => {
+  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { ident_sigla_sinodo: 'STE' }, anexos: { pina: { ident_logradouro: 'Rua do Mar', ceia_grupos: 4 } } });
   let r = await ok('GET', `/relatorio-anual/${ATUAL}`);
-  assert.equal(r.tipo, 'presbiterial');
   assert.equal(r.valores.ident_sigla_sinodo, 'STE');
   assert.deepEqual(r.doAnoAnterior, ['ident_sigla_sinodo']);
   assert.equal(r.anexos[0].valores.ident_logradouro, 'Rua do Mar');
   assert.equal(r.anexos[0].valores.ceia_grupos, undefined, 'número do ano não se repete');
-  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { tipo_comunidade: 'igreja' } });
 });
 
 test('congregações: do rol, acrescentadas e retiradas', async () => {
@@ -193,8 +197,8 @@ test('Excel da igreja: respostas nas células, caixas marcadas, totais prontos e
   assert.ok(c.linhas.get(53).altura > 17, 'linha aumentada para o texto caber');
   assert.deepEqual(marcadas(m, 0), ['AC41', 'I15', 'I17', 'O29']);
   assert.match(m.texto('xl/drawings/v0.vml'), /<x:Checked>1<\/x:Checked>/);
-  assert.equal(a.valor('G8'), 'Congregação Boa Vista');
-  assert.equal(a.valor('L4'), 'Sínodo Teste');
+  assert.equal(a.valor('G8'), null, 'o anexo é de outro arquivo');
+  assert.equal(e.valor('F8'), 'IP Teste Relatório');
   assert.equal(e.valor('I25'), 3);
   assert.equal(e.valor('M25'), 7, 'fórmula calculada');
   assert.equal(e.valor('H70'), 550);
@@ -203,19 +207,97 @@ test('Excel da igreja: respostas nas células, caixas marcadas, totais prontos e
   assert.deepEqual([...m.zip.keys()], [...antes.keys()]);
   assert.match(m.texto('xl/worksheets/sheet1.xml'), /<sheetProtection sheet="1"\/>/);
   assert.equal(m.texto('xl/styles.xml'), antes.get('xl/styles.xml').toString());
-  // Anexo de outra congregação: só a aba dela.
+});
+
+test('cada congregação tem o seu arquivo: anexo, cadastro e estatística só dela', async () => {
+  const novo = (pessoa, tipo, data) => ok('POST', '/membros', { pessoa: { ...pessoa, congregacao: 'Congregação do Pina' }, admissao: { tipo, data, igreja_relacionada: 'IP Outra' } });
+  await novo({ nome: 'Dora Pina', nascimento: '1985-01-01', genero: 'F' }, 'carta_recebida', `${ANO}-06-01`);
+  await novo({ nome: 'Enzo Pina', nascimento: `${ANO - 2}-01-01`, genero: 'M' }, 'batismo_infancia', `${ANO}-07-01`);
+  let r = await ok('GET', `/relatorio-anual/${ANO}`);
+  let c = r.anexos.find((a) => a.chave === 'pina');
+  assert.deepEqual(c.valores.com_anterior, { h: 0, m: 1, t: 1 });
+  assert.deepEqual(c.valores.adm_com_transferencia, { h: 0, m: 1, t: 1 });
+  assert.deepEqual(c.valores.adm_nc_batismo, { h: 1, m: 0, t: 1 });
+  assert.deepEqual(c.valores.com_atual, { h: 0, m: 2, t: 2 });
+  assert.ok(r.valores.com_atual.t > c.valores.com_atual.t, 'o rol da igreja inclui o das congregações');
+  assert.equal(c.valores.ident_sinodo, 'Sínodo Teste');
+  // Sem membros no rol, a estatística da congregação fica por preencher (o Rol não inventa zeros).
+  assert.equal(r.anexos.find((a) => a.chave === 'boa-vista').calculados.com_atual, undefined);
+  r = await ok('PUT', `/relatorio-anual/${ANO}`, { valores: {}, anexos: { pina: { rec_dizimos: 321.5, dep_saf_n: 1, dep_saf_m: 8, seguro: 'sim', com_anterior: { h: 4, m: 5 }, local: 'Olinda/PE', sec_nome: 'Outra Pessoa', ident_sinodo: 'Outro Sínodo' } } });
+  c = r.anexos.find((a) => a.chave === 'pina');
+  assert.deepEqual(c.ajustados.sort(), ['com_anterior', 'ident_sinodo', 'local'], 'tudo dela pode ser editado');
+  assert.equal(r.valores.rec_dizimos, 1000.1, 'os valores da igreja não mudam');
+  assert.notEqual(r.valores.local, 'Olinda/PE');
+
   const x = await ok('POST', '/relatorio-anual/planilha', { ano: ANO, anexo: 'pina' });
-  assert.match(x.arquivo, /Anexo Congregação do Pina\.xlsx$/);
-  assert.equal(abrir(x).folha(1).valor('K20'), 4);
-  assert.equal(abrir(x).folha(0).valor('G8'), null);
-  // Congregação presbiteriana: só o anexo, com os dados da própria comunidade.
-  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { tipo_comunidade: 'presbiteriana' } });
-  const p = abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO }));
-  assert.equal(p.folha(1).valor('G8'), 'IP Teste Relatório');
-  assert.equal(p.folha(0).valor('G8'), null);
-  assert.equal((await ok('GET', `/relatorio-anual/${ANO}/paginas`)).paginas.length, 1);
-  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { tipo_comunidade: 'igreja' } });
-  assert.equal((await ok('GET', `/relatorio-anual/${ANO}/paginas`)).paginas.length, 4, 'Conselho, dois anexos e cadastro');
+  assert.match(x.arquivo, new RegExp(`^Relatorio da congregacao do Pina ${ANO}\\.xlsx$`));
+  const m = abrir(x);
+  const [conselho, anexo, cadastro] = [0, 1, 2].map((i) => m.folha(i));
+  assert.equal(conselho.valor('G8'), null);
+  assert.deepEqual(marcadas(m, 0), [], 'nada do Conselho neste arquivo');
+  assert.equal(anexo.valor('G8'), 'Congregação do Pina');
+  assert.equal(anexo.valor('K20'), 4);
+  assert.equal(anexo.valor('L4'), 'Outro Sínodo');
+  assert.ok(marcadas(m, 1).includes('K61'));
+  assert.equal(cadastro.valor('F8'), 'Congregação do Pina');
+  assert.deepEqual([cadastro.valor('H47'), cadastro.valor('Y19'), cadastro.valor('AB19'), cadastro.valor('I37'), cadastro.valor('K37')], [321.5, 1, 8, 4, 5]);
+  assert.equal(cadastro.valor('I79'), 'Olinda/PE');
+  assert.equal(cadastro.valor('F74'), 'Outra Pessoa');
+  await recusa(404, 'POST', '/relatorio-anual/planilha', { ano: ANO, anexo: 'nao-existe' });
+  const p = await ok('GET', `/relatorio-anual/${ANO}/paginas?congregacao=pina`);
+  assert.equal(p.titulo, `Relatório da congregação do Pina ${ANO}`);
+  assert.equal(p.paginas.length, 2);
+  assert.equal((await ok('GET', `/relatorio-anual/${ANO}/paginas`)).paginas.length, 2);
+  // Um tipo de comunidade gravado pela 1.8.0 não muda mais nada.
+  const { db } = await import('../server/db.js');
+  db().prepare("UPDATE relatorios_anuais SET valores = json_set(valores, '$.tipo_comunidade', 'presbiteriana') WHERE ano = ?").run(ANO);
+  assert.equal(abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO })).folha(0).valor('G8'), 'IP Teste Relatório');
+});
+
+test('formulário completo: nomes dos mandatos, caixas postais, telefone da igreja e reuniões da congregação', async () => {
+  const { db } = await import('../server/db.js');
+  for (const [nome, funcao] of [['José Carlos de Almeida Prado', 'presbitero'], ['Davi Lima', 'diacono']]) {
+    const o = db().prepare('INSERT INTO oficios (nome_livre, oficio) VALUES (?, ?)').run(nome, funcao).lastInsertRowid;
+    db().prepare('INSERT INTO mandatos (oficio_id, funcao, inicio, fim_previsto) VALUES (?, ?, ?, ?)').run(o, funcao, `${ANO - 4}-03-01`, `${ANO + 1}-03-01`);
+  }
+  let r = await ok('GET', `/relatorio-anual/${ANO}`);
+  assert.equal(r.valores.mandatos_quais, 'Davi Lima / José Carlos de Almeida Prado'.split(' / ').reverse().join(' / '));
+  assert.equal(r.valores.sec_telefone_igreja, '(81) 3222-1111');
+  r = await ok('PUT', `/relatorio-anual/${ANO}`, {
+    valores: { ident_caixa_postal: '12', ident_caixa_postal_cep: '50001970', sec_caixa_postal: '34', sec_caixa_postal_cep: '50002-970', sec_celular: '(81) 98888-7777', sec_telefone: '(11) 3000-0000' },
+    anexos: { 'boa-vista': { congregacoes: 0, reunioes_mesa: 5, reunioes_comissao_contas: 2, mandatos_quais: 'Rui Melo' } },
+  });
+  const m = abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO }));
+  const [c, e] = [0, 2].map((i) => m.folha(i));
+  const a = abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO, anexo: 'boa-vista' })).folha(1);
+  assert.equal(c.valor('R44'), 'José Carlos de Almeida Prado / Davi Lima');
+  assert.equal(c.valor('AB10'), '50001-970');
+  assert.equal(e.valor('AB10'), '50001-970');
+  assert.deepEqual([e.valor('Y76'), e.valor('AB76'), e.valor('P77'), e.valor('K77')], ['34', '50002-970', '3222-1111', '(11) 3000-0000']);
+  assert.deepEqual([a.valor('U17'), a.valor('M39'), a.valor('M40'), a.valor('R44'), a.valor('M36')], [0, 5, 2, 'Rui Melo', null]);
+  // Nome comprido: a letra diminui para caber, sem perder a proteção da célula.
+  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { mandatos_quais: 'Nome bem comprido de oficial '.repeat(5).trim() } });
+  const longo = abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO }));
+  const xf = longo.estilos.brutos[longo.folha(0).cels.get('R44').s];
+  assert.match(xf, /shrinkToFit="1"/);
+  assert.match(xf, /<protection locked="0"\/>/);
+  assert.equal(xf.match(/applyAlignment/g).length, 1);
+  await ok('PUT', `/relatorio-anual/${ANO}`, { valores: { mandatos_quais: null } });
+});
+
+test('modelo com fórmula no lugar de uma resposta (ano do cadastro, 2025): aceito em branco e gerado sem lista de fórmulas quebrada', async () => {
+  await ok('PUT', '/relatorio-anual/modelos/igreja', undefined, modeloFalso('igreja', { anoLigado: true, celulas: { R3: '2025', L4: 'Sínodo de Outra Região', AC5: 'XYZ' } }));
+  const m = abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO }));
+  assert.equal(m.folha(2).valor('R3'), ANO);
+  assert.equal(m.folha(0).valor('R3'), ANO);
+  assert.equal(m.folha(0).valor('L4'), 'Sínodo Teste', 'o que o presbitério deixou escrito dá lugar ao da igreja');
+  assert.equal(m.folha(2).cels.get('R3').f, null);
+  assert.ok(!m.zip.has('xl/calcChain.xml'));
+  assert.doesNotMatch(m.texto('xl/_rels/workbook.xml.rels'), /calcChain/);
+  assert.match(m.texto('xl/_rels/workbook.xml.rels'), /sheet3\.xml/);
+  assert.doesNotMatch(m.texto('[Content_Types].xml'), /calcChain/);
+  assert.match(m.texto('[Content_Types].xml'), /workbook\.xml/);
+  await ok('PUT', '/relatorio-anual/modelos/igreja', undefined, igreja);
 });
 
 test('ministro: sob a senha do gabinete, com os números da Área pastoral', async () => {

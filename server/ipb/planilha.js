@@ -107,6 +107,13 @@ export class Modelo {
     const saida = new Map(this.zip);
     saida.set('xl/workbook.xml', wb);
     if (this._estilos) saida.set('xl/styles.xml', this._estilos.xml);
+    // Resposta no lugar de uma fórmula: a lista de fórmulas do arquivo (calcChain) deixaria de conferir e o
+    // Excel pediria reparo. Ela é opcional: sem ela, o Excel a refaz ao abrir.
+    if (this.semOrdemDeCalculo && saida.delete('xl/calcChain.xml')) {
+      for (const [arq, tag] of [['xl/_rels/workbook.xml.rels', 'Relationship'], ['[Content_Types].xml', 'Override']]) {
+        if (saida.has(arq)) saida.set(arq, this.texto(arq).replace(new RegExp(`<${tag}\\s[^>]*calcChain\\.xml"[^>]*/>`, 'g'), ''));
+      }
+    }
     return gravarZip(saida);
   }
 }
@@ -130,7 +137,7 @@ class Estilos {
     this.formatos = new Map(elementos(bloco(this.xml, 'numFmts'), 'numFmt').map((f) => [Number(atrib(f.a, 'numFmtId')), atrib(f.a, 'formatCode')]));
     this.brutos = [...bloco(this.xml, 'cellXfs').matchAll(/<xf\s[^>]*?(?:\/>|(?<!\/)>[\s\S]*?<\/xf>)/g)].map((x) => x[0]);
     this.xfs = this.brutos.map((x) => this.ler(x));
-    this.centrados = new Map();
+    this.variantes = new Map();
   }
 
   cor(tag) {
@@ -179,16 +186,29 @@ class Estilos {
     };
   }
 
-  /** Cópia do estilo com o texto no meio da altura (o modelo do ministro prende local, data e assinatura no topo). */
-  centrado(i) {
-    if (!this.centrados.has(i)) {
-      const novo = this.brutos[i].replace(/<alignment[^>]*>/, (a) => a.replace(/vertical="[^"]*"/, 'vertical="center"').replace(/indent="[^"]*"/, 'indent="1"'));
+  /** Cópia de um estilo com outro alinhamento (a proteção, a fonte e as bordas ficam iguais). */
+  variante(i, nome, mudar) {
+    const chave = `${nome}:${i}`;
+    if (!this.variantes.has(chave)) {
+      const x = this.brutos[i].replace(/\sapplyAlignment="[^"]*"/, '').replace(/^<xf/, '<xf applyAlignment="1"');
+      const al = /<alignment[^>]*>/.exec(x)?.[0];
+      const novo = al ? x.replace(al, mudar(al)) : /\/>$/.test(x) ? x.replace(/\/>$/, `>${mudar('<alignment/>')}</xf>`) : x.replace(/>/, `>${mudar('<alignment/>')}`);
       this.brutos.push(novo);
       this.xfs.push(this.ler(novo));
-      this.centrados.set(i, this.brutos.length - 1);
+      this.variantes.set(chave, this.brutos.length - 1);
       this.xml = this.xml.replace(/<cellXfs[^>]*>/, `<cellXfs count="${this.brutos.length}">`).replace('</cellXfs>', `${novo}</cellXfs>`);
     }
-    return this.centrados.get(i);
+    return this.variantes.get(chave);
+  }
+
+  /** Texto no meio da altura (o modelo do ministro prende local, data e assinatura no topo). */
+  centrado(i) {
+    return this.variante(i, 'centro', (a) => a.replace(/vertical="[^"]*"/, 'vertical="center"').replace(/indent="[^"]*"/, 'indent="1"'));
+  }
+
+  /** Letra que diminui até o texto caber na linha (a folha é protegida: quem recebe não poderia alargá-la). */
+  encolhido(i) {
+    return this.variante(i, 'cabe', (a) => a.replace(/\s(?:shrinkToFit|wrapText)="[^"]*"/g, '').replace(/\s*(\/?)>$/, ' shrinkToFit="1"$1>'));
   }
 }
 
@@ -252,6 +272,7 @@ class Folha {
     if (!c) throw new Error(`O modelo não tem a célula ${ref}.`);
     c.v = v === '' || v === undefined ? null : v;
     c.ricos = null;
+    if (c.f) this.m.semOrdemDeCalculo = true;
     c.f = null;
     this.alteradas.add(ref);
   }
@@ -285,6 +306,18 @@ class Folha {
         c.s = this.m.estilos.centrado(c.s);
         this.alteradas.add(c.ref);
       }
+    }
+  }
+
+  /** Só nas células com texto que não cabe: as demais ficam com o estilo do modelo. */
+  encolher(refs) {
+    for (const ref of refs) {
+      const c = this.cels.get(ref);
+      if (!c || typeof c.v !== 'string') continue;
+      const f = this.faixaDe(c);
+      let larg = -4;
+      for (let k = f.c0; k <= f.c1; k++) larg += this.largura(k);
+      if (c.v.length * this.m.estilos.xfs[c.s].fonte.tam * 0.53 > larg) c.s = this.m.estilos.encolhido(c.s);
     }
   }
 
@@ -372,7 +405,8 @@ class Folha {
       const v = soma();
       return Number.isFinite(v) ? Math.round(v * 1e10) / 1e10 : NaN;
     };
-    for (const c of this.cels.values()) c.pronto = false;
+    // Fórmula que lê outra aba (ex.: o ano): fica com o valor que o arquivo traz; o Excel a recalcula ao abrir.
+    for (const c of this.cels.values()) c.pronto = !!c.f?.texto.includes('!');
     for (const c of this.cels.values()) if (c.f) valorDe(c.ref);
   }
 

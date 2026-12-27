@@ -24,24 +24,28 @@ relatorioAnual.get('/modelos', (_req, res) => res.json(estadoModelos()));
 relatorioAnual.put('/modelos/:tipo', raw({ type: () => true, limit: '20mb' }), (req, res) => res.json(guardarModelo(req.params.tipo, req.body)));
 relatorioAnual.delete('/modelos/:tipo', (req, res) => res.json(removerModelo(req.params.tipo)));
 
-/** Excel da IPB preenchido: { ano, anexo? } (anexo = só o de uma congregação). */
-relatorioAnual.post('/planilha', (req, res) => {
-  const ano = anoValido(req.body.ano);
+/** Um arquivo por comunidade: o da igreja ou, com `anexo`, o de uma das suas congregações. */
+function comunidade(ano, anexo) {
   const r = relatorio(ano);
-  const anexo = typeof req.body.anexo === 'string' ? req.body.anexo : null;
-  const p = preencher('igreja', ano, respostas(r, anexo));
-  const nome = anexo ? `Relatorio ${ano} - Anexo ${r.anexos.find((a) => a.chave === anexo).nome}` : r.tipo === 'igreja' ? `Relatorio da igreja ${ano}` : `Relatorio da congregacao ${ano}`;
-  enviarPlanilha(res, nome, p.arquivo());
+  const chave = typeof anexo === 'string' && anexo ? anexo : null;
+  const abas = respostas(r, chave);
+  const nome = chave ? r.anexos.find((a) => a.chave === chave).nome.replace(/^congregação\s+/i, '') : null;
+  return {
+    titulo: chave ? `Relatório da congregação ${nome} ${ano}` : `Relatório da igreja ${ano}`,
+    arquivo: chave ? `Relatorio da congregacao ${nome} ${ano}` : `Relatorio da igreja ${ano}`,
+    planilha: preencher('igreja', ano, abas),
+  };
+}
+
+relatorioAnual.post('/planilha', (req, res) => {
+  const c = comunidade(anoValido(req.body.ano), req.body.anexo);
+  enviarPlanilha(res, c.arquivo, c.planilha.arquivo());
 });
 
-/** Páginas para impressão/PDF, com todos os anexos na ordem do modelo. */
+/** Páginas para impressão/PDF. */
 relatorioAnual.get('/:ano/paginas', (req, res) => {
-  const ano = anoValido(req.params.ano);
-  const r = relatorio(ano);
-  const partes = r.tipo === 'igreja'
-    ? [[(id) => r.valores[id], null, null], ...r.anexos.map((a) => respostas(r, a.chave)), [null, null, (id) => r.valores[id]]]
-    : [respostas(r)];
-  res.json({ titulo: r.tipo === 'igreja' ? `Relatório da igreja ${ano}` : `Relatório da congregação ${ano}`, paginas: partes.flatMap((x) => preencher('igreja', ano, x).paginas()) });
+  const c = comunidade(anoValido(req.params.ano), req.query.congregacao);
+  res.json({ titulo: c.titulo, arquivo: c.arquivo, paginas: c.planilha.paginas() });
 });
 
 relatorioAnual.get('/:ano', (req, res) => res.json(relatorio(anoValido(req.params.ano))));
