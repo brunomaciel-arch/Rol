@@ -3,7 +3,8 @@
 //  • "Anexo – Congregação da Igreja";
 //  • "Informações Cadastrais e Estatísticas de Comunidade Presbiteriana".
 // Cada comunidade tem o seu arquivo: a igreja usa o Relatório do Conselho e o cadastro dela; cada congregação
-// da igreja, o Anexo e o cadastro dela.
+// da igreja, o Anexo e o cadastro dela. Os números também são separados: o da igreja conta só a sede, e o de
+// cada congregação, só o que é dela. Ninguém entra em dois relatórios nem fica fora de todos.
 // Os campos marcados com `auto` vêm do Rol e podem ser ajustados; os demais são digitados.
 // Fonte das regras de contagem: Manual de Preenchimento dos Relatórios Eletrônicos da IPB
 // (Secretaria Executiva do SC/IPB).
@@ -13,8 +14,7 @@ import { cargoConselho, oficiosDetalhados, eventosPorPessoa, cfg as regras, comT
 import { derivarEstado, eventosValidos } from './regras/situacao.js';
 import { TIPOS } from './regras/catalogo.js';
 import { hojeISO } from './regras/datas.js';
-import { familias } from './visitacao.js';
-import { matriculados, temClasses } from './ebd.js';
+import { temClasses } from './ebd.js';
 import { aplicar, camposDe, dia, hmt, juntar, moeda, num, sn, total, txt } from './campos.js';
 import { separarNumero } from './ipb/mapas.js';
 
@@ -91,7 +91,7 @@ export const MODELO = [
               sn('irenda', 'Apresentou a declaração de Imposto de Renda?', 'Obrigatória mesmo com a imunidade tributária.'),
               sn('rais', 'Apresentou a RAIS?'),
               sn('dirf', 'Apresentou a DIRF?'),
-              daIgreja(num('congregacoes', 'Quantas congregações da igreja?', 'As que aparecem na aba Congregações. Vai também na estatística.', true)),
+              daIgreja(num('congregacoes', 'Quantas congregações da igreja?', 'As que aparecem no alto desta tela. Vai também na estatística.', true)),
             ],
           },
         ],
@@ -232,7 +232,7 @@ export const MODELO = [
             titulo: 'Estrutura do trabalho',
             campos: [
               num('pontos_pregacao', 'Pontos de pregação', 'Trabalhos iniciais que devem tornar-se congregações (grupos familiares não contam).'),
-              num('escolas_dominicais', 'Escolas Dominicais', 'Em atividade, na sede, nas congregações e nos pontos de pregação.', true),
+              num('escolas_dominicais', 'Escolas Dominicais', 'Em atividade nesta comunidade e nos pontos de pregação dela.', true),
               num('professores_ed', 'Professores da Escola Dominical', undefined, true),
               num('alunos_ed', 'Alunos da Escola Dominical (ano atual)', 'Matriculados durante o ano.', true),
               num('alunos_ed_anterior', 'Alunos da Escola Dominical (ano anterior)', undefined, true),
@@ -383,8 +383,38 @@ export function referencias(ano) {
   return { inicio: `${ano}-01-01`, fim, fimAnterior: `${ano - 1}-12-31`, emCurso: `${ano}-12-31` > hoje };
 }
 
+const chaveCongregacao = (nome) => String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^congregacao\s+(da|de|do|das|dos)?\s*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'congregacao';
+
 /** Pessoas e lançamentos lidos uma vez, para calcular vários anos seguidos. */
-export const baseRol = () => ({ c: regras(), eventos: eventosPorPessoa(), pessoas: db().prepare('SELECT * FROM pessoas').all() });
+export function baseRol() {
+  const pessoas = db().prepare('SELECT * FROM pessoas').all();
+  // Quem escreveu "Sede" ou o nome da própria igreja no lugar da congregação é da sede.
+  const sede = new Set(['sede', 'igreja', 'igreja-sede', 'templo-sede', chaveCongregacao(db().prepare('SELECT nome FROM igreja WHERE id = 1').get()?.nome ?? 'sede')]);
+  const congregacaoDe = new Map();
+  for (const p of pessoas) {
+    const chave = p.congregacao?.trim() ? chaveCongregacao(p.congregacao) : null;
+    if (chave && !sede.has(chave)) congregacaoDe.set(p.id, chave);
+  }
+  return { c: regras(), eventos: eventosPorPessoa(), pessoas, congregacaoDe };
+}
+
+/**
+ * Separa a sede e as congregações com relatório naquele ano. `de` diz de quem é algo: da congregação da pessoa
+ * ou, sem ela, da congregação citada no lugar; o resto é da sede (null).
+ */
+function divisao(base, lista) {
+  const chaves = lista.map((x) => x.chave);
+  const citada = (lugar) => {
+    if (!lugar) return null;
+    const k = chaveCongregacao(lugar);
+    return chaves.find((c) => c === k) ?? (/congrega/i.test(lugar) ? chaves.find((c) => `-${k}-`.includes(`-${c}-`)) : null) ?? null;
+  };
+  const daPessoa = (id) => {
+    const k = base.congregacaoDe.get(id);
+    return k && chaves.includes(k) ? k : null;
+  };
+  return { de: (pessoaId, lugar) => daPessoa(pessoaId) ?? citada(lugar) };
+}
 
 /** Rol no fim do ano e do anterior, admissões e demissões por forma, e a lista de quem entrou e saiu. */
 export function movimentoRol(ano, { c, eventos, pessoas } = baseRol()) {
@@ -458,39 +488,46 @@ function resumoMandatos(vencer) {
   };
 }
 
-export function calcular(ano, base = baseRol()) {
+/** O que o Rol conta de uma comunidade: a sede (chave null) ou uma das congregações. */
+function contagens(ano, base, div, chave = null) {
   const { inicio, fim, fimAnterior } = referencias(ano);
-  const { c } = base;
-  const rol = movimentoRol(ano, base);
+  const daqui = (pessoaId, lugar) => div.de(pessoaId, lugar) === chave;
+  const rol = movimentoRol(ano, { ...base, pessoas: base.pessoas.filter((p) => daqui(p.id)) });
   const v = rol.valores;
-  const transcricoes = rol.transcricoes;
-  const restauracoesNoRol = rol.restauracoes.t;
 
-  // ---- Liderança formal (na data de referência)
+  // ---- Oficiais (na data de referência)
   const oficios = oficiosDetalhados(fim);
-  v.pastores = oficios.filter((o) => o.oficio === 'ministro' && o.ativos.some((m) => ['pastor_efetivo', 'pastor_designado', 'pastor_auxiliar'].includes(m.funcao))).length;
-  v.presbiteros = oficios.filter((o) => o.oficio === 'presbitero' && o.situacao === 'exercicio').length;
-  v.diaconos = oficios.filter((o) => o.oficio === 'diacono' && o.situacao === 'exercicio').length;
+  const emExercicio = (oficio) => oficios.filter((o) => o.oficio === oficio && o.situacao === 'exercicio' && daqui(o.pessoa_id)).length;
+  v.presbiteros = emExercicio('presbitero');
+  v.diaconos = emExercicio('diacono');
+  const vencer = mandatosAVencer(ano).filter((m) => daqui(m.pessoa_id));
+  Object.assign(v, resumoMandatos(vencer));
 
-  // ---- Estrutura do trabalho
-  const grupos = db().prepare('SELECT * FROM grupos WHERE ativo = 1').all();
-  const ebd = grupos.filter((g) => g.tipo === 'ebd').map((g) => g.id);
-  const participacoes = (ids, de, ate, funcao) =>
-    ids.length
-      ? db()
-          .prepare(`SELECT COUNT(DISTINCT COALESCE(pessoa_id, nome_livre)) n FROM grupo_participacoes WHERE grupo_id IN (${ids.map(() => '?').join(',')})
-                    AND (inicio IS NULL OR inicio <= ?) AND (fim IS NULL OR fim >= ?) ${funcao ? 'AND lower(funcao) LIKE ?' : ''}`)
-          .get(...ids, ate, de, ...(funcao ? [`%${funcao}%`] : [])).n
-      : 0;
-  // Escola Dominical: matrículas nas classes; sem classes, os participantes do grupo em Funções da igreja.
-  const naEbd = (papel, de, ate) => (temClasses() ? matriculados(papel, de, ate) : participacoes(ebd, de, ate, papel));
-  v.escolas_dominicais = ebd.length || (temClasses() ? 1 : 0);
+  // ---- Departamentos e Escola Dominical
+  const participacoes = db().prepare('SELECT grupo_id, pessoa_id, nome_livre, funcao, inicio, fim FROM grupo_participacoes').all();
+  const quem = (m) => (m.pessoa_id ? `p${m.pessoa_id}` : `n${String(m.nome_livre).toLowerCase()}`);
+  const contar = (ms, de, ate) => new Set(ms.filter((m) => (!m.inicio || m.inicio <= ate) && (!m.fim || m.fim >= de)).map(quem)).size;
+  const doGrupo = (id) => participacoes.filter((m) => m.grupo_id === id && (!m.inicio || m.inicio <= fim) && (!m.fim || m.fim >= fim));
+  // Um grupo é da congregação quando o nome diz isso ou quando só há gente dela.
+  const donoDoGrupo = (g) => {
+    const donos = new Set(doGrupo(g.id).map((m) => div.de(m.pessoa_id)));
+    return div.de(null, g.nome) ?? (donos.size === 1 ? [...donos][0] : null);
+  };
+  const todos = db().prepare('SELECT * FROM grupos WHERE ativo = 1').all();
+  const grupos = todos.filter((g) => donoDoGrupo(g) === chave);
+  const escolas = new Set(todos.filter((g) => g.tipo === 'ebd').map((g) => g.id));
+  const nasClasses = db().prepare('SELECT m.*, c.local, c.nome AS classe FROM ebd_matriculas m JOIN ebd_classes c ON c.id = m.classe_id').all();
+  // Matrículas nas classes; sem classes, os participantes do grupo em Funções da igreja.
+  const matriculas = (papel, de, ate) => contar(nasClasses.filter((m) => m.papel === papel && daqui(m.pessoa_id, m.local || m.classe)), de, ate);
+  const noGrupo = (papel, de, ate) => contar(participacoes.filter((m) => escolas.has(m.grupo_id) && m.funcao?.toLowerCase().includes(papel) && daqui(m.pessoa_id)), de, ate);
+  const naEbd = temClasses() ? matriculas : noGrupo;
+  v.escolas_dominicais = grupos.filter((g) => g.tipo === 'ebd').length || (temClasses() && !chave ? 1 : 0);
   v.professores_ed = naEbd('professor', fim, fim);
   v.alunos_ed = naEbd('aluno', inicio, fim);
-  v.alunos_ed_anterior = matriculados('aluno', `${ano - 1}-01-01`, fimAnterior) || participacoes(ebd, `${ano - 1}-01-01`, fimAnterior, 'aluno');
+  v.alunos_ed_anterior = matriculas('aluno', `${ano - 1}-01-01`, fimAnterior) || noGrupo('aluno', `${ano - 1}-01-01`, fimAnterior);
   const departamentos = grupos
     .filter((g) => g.tipo !== 'ebd')
-    .map((g) => ({ id: g.id, sigla: g.sigla?.trim().toUpperCase() ?? null, nome: g.sigla ? `${g.sigla} – ${g.nome.replace(new RegExp(`^${g.sigla}\\s*[-–]?\\s*`), '')}` : g.nome, membros: participacoes([g.id], fim, fim, null) }))
+    .map((g) => ({ id: g.id, sigla: g.sigla?.trim().toUpperCase() ?? null, nome: g.sigla ? `${g.sigla} – ${g.nome.replace(new RegExp(`^${g.sigla}\\s*[-–]?\\s*`), '')}` : g.nome, membros: contar(doGrupo(g.id), fim, fim) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   for (const [k] of DEPARTAMENTOS) {
     const deste = departamentos.filter((d) => (DEPARTAMENTOS.some(([x, sigla]) => x !== 'outras' && sigla === d.sigla) ? d.sigla.toLowerCase() : 'outras') === k);
@@ -498,26 +535,38 @@ export function calcular(ano, base = baseRol()) {
     v[`dep_${k}_m`] = deste.reduce((t, d) => t + d.membros, 0);
   }
 
-  // ---- Relatório do Conselho
-  const contaAtos = (tipo) => db().prepare('SELECT COUNT(*) n FROM atos_pastorais WHERE tipo = ? AND data >= ? AND data <= ?').get(tipo, inicio, fim).n;
-  v.ceia_grupos = contaAtos('santa_ceia');
-  v.ceia_individuos = contaAtos('ceia_enfermo');
+  // ---- Atos, atividades e visitas do ano
+  const atos = db().prepare("SELECT tipo, data, local, pessoa_id FROM atos_pastorais WHERE tipo IN ('santa_ceia','ceia_enfermo','evangelizacao') AND data BETWEEN ? AND ?").all(inicio, fim).filter((a) => daqui(a.pessoa_id, a.local));
+  v.ceia_grupos = atos.filter((a) => a.tipo === 'santa_ceia').length;
+  v.ceia_individuos = atos.filter((a) => a.tipo === 'ceia_enfermo').length;
   // Um mesmo trabalho pode estar nas Atividades e nos atos pastorais: em cada dia vale o maior dos dois.
-  v.atividades_evangelisticas = db()
-    .prepare(`SELECT COALESCE(SUM(m), 0) n FROM (SELECT MAX(q) m FROM (
-                SELECT data, COUNT(*) q FROM atos_pastorais WHERE tipo = 'evangelizacao' AND data BETWEEN :i AND :f GROUP BY data
-                UNION ALL SELECT r.data, COUNT(*) FROM atividade_registros r JOIN atividades a ON a.id = r.atividade_id WHERE a.categoria = 'evangelizacao' AND r.data BETWEEN :i AND :f GROUP BY r.data
-              ) GROUP BY data)`)
-    .get({ i: inicio, f: fim }).n;
-  const visitas = (oficiais) => db().prepare(`SELECT COUNT(*) n FROM visitas WHERE status = 'realizada' AND ${oficiais ? "visitante_tipo IN ('presbitero','diacono')" : "COALESCE(visitante_tipo, 'outro') = 'outro'"} AND realizada_em >= ? AND realizada_em <= ?`).get(inicio, fim).n;
-  v.visitas_oficiais = visitas(true);
-  v.visitas_outros = visitas(false);
+  const registros = db().prepare("SELECT r.data, a.nome FROM atividade_registros r JOIN atividades a ON a.id = r.atividade_id WHERE a.categoria = 'evangelizacao' AND r.data BETWEEN ? AND ?").all(inicio, fim).filter((r) => daqui(null, r.nome));
+  const porDia = (xs) => Map.groupBy(xs, (x) => x.data);
+  const [diasAtos, diasReg] = [porDia(atos.filter((a) => a.tipo === 'evangelizacao')), porDia(registros)];
+  v.atividades_evangelisticas = [...new Set([...diasAtos.keys(), ...diasReg.keys()])].reduce((s, d) => s + Math.max(diasAtos.get(d)?.length ?? 0, diasReg.get(d)?.length ?? 0), 0);
+  const visitas = db().prepare("SELECT pessoa_id, visitante_tipo FROM visitas WHERE status = 'realizada' AND realizada_em BETWEEN ? AND ?").all(inicio, fim).filter((x) => daqui(x.pessoa_id));
+  v.visitas_oficiais = visitas.filter((x) => ['presbitero', 'diacono'].includes(x.visitante_tipo)).length;
+  v.visitas_outros = visitas.filter((x) => (x.visitante_tipo ?? 'outro') === 'outro').length;
+
+  return {
+    valores: v,
+    departamentos,
+    mandatosVencer: vencer.map(comNomeETitulo),
+    conferencia: { transcricoes: rol.transcricoes, restauracoesNoRol: rol.restauracoes.t },
+  };
+}
+
+/** O relatório da igreja: as contagens da sede e o que é do Conselho. */
+function calcular(ano, base, div) {
+  const { inicio, fim } = referencias(ano);
+  const { c } = base;
+  const sede = contagens(ano, base, div);
+  const v = sede.valores;
+  v.pastores = oficiosDetalhados(fim).filter((o) => o.oficio === 'ministro' && o.ativos.some((m) => ['pastor_efetivo', 'pastor_designado', 'pastor_auxiliar'].includes(m.funcao))).length;
   const reunioesAtas = db().prepare("SELECT COUNT(*) n FROM atas WHERE tipo IN ('ordinaria','extraordinaria') AND data >= ? AND data <= ?").get(inicio, fim).n;
   const reunioesAtos = db().prepare("SELECT COUNT(DISTINCT data) n FROM atos_pastorais WHERE tipo = 'reuniao_concilio' AND subtipo = 'conselho' AND data >= ? AND data <= ?").get(inicio, fim).n;
   v.reunioes_conselho = Math.max(reunioesAtas, reunioesAtos);
   v.reunioes_assembleia = db().prepare('SELECT COUNT(*) n FROM assembleias WHERE data >= ? AND data <= ?').get(inicio, fim).n;
-  const vencer = mandatosAVencer(ano);
-  Object.assign(v, resumoMandatos(vencer));
   v.atualizacao_rol = 'sim';
 
   // ---- Identificação e assinatura
@@ -539,17 +588,10 @@ export function calcular(ano, base = baseRol()) {
   v.local = c.cidade ? `${c.cidade}${c.uf ? `/${c.uf}` : ''}` : '';
   v.data = hojeISO();
 
-  return {
-    valores: v,
-    departamentos,
-    mandatosVencer: vencer.map(comNomeETitulo),
-    conferencia: { transcricoes, restauracoesNoRol },
-  };
+  return sede;
 }
 
 // ------------------------------------------------------------------ valores salvos e totais
-const chaveCongregacao = (nome) => String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^congregacao\s+(da|de|do|das|dos)?\s*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'congregacao';
-
 /** Até a 1.7 alguns campos eram um só ou tinham outro tipo: aproveita o que dá sem adivinhar. */
 function deVersaoAnterior(v) {
   const r = { ...v };
@@ -604,53 +646,60 @@ export function totais(valores) {
   return t;
 }
 
-/** Congregações do ano: as que têm membros no rol e as acrescentadas à mão (menos as retiradas). */
-function listaCongregacoes(ano, { pessoas } = baseRol(), anexos = salvos(ano).anexos) {
-  const noRol = new Set(familias(referencias(ano).fim).flatMap((f) => f.membros.map((m) => m.id)));
-  const lista = new Map(pessoas.filter((p) => p.congregacao?.trim() && noRol.has(p.id)).map((p) => [chaveCongregacao(p.congregacao), p.congregacao.trim()]).map(([chave, nome]) => [chave, { chave, nome, doRol: true }]));
-  for (const [chave, a] of Object.entries(anexos)) if (!lista.has(chave)) lista.set(chave, { chave, nome: a.nome, doRol: false });
+/**
+ * Congregações do ano: as que têm alguém no rol no começo ou no fim do ano, ou movimentação nele, e as
+ * acrescentadas à mão (menos as retiradas, cujos membros passam a contar na sede).
+ */
+function listaCongregacoes(ano, base = baseRol(), anexos = salvos(ano).anexos) {
+  const { inicio, fim, fimAnterior } = referencias(ano);
+  const lista = new Map();
+  for (const p of base.pessoas) {
+    const chave = base.congregacaoDe.get(p.id);
+    const evs = chave && base.eventos.get(p.id);
+    if (!evs?.length || lista.get(chave)?.atual) continue;
+    const atual = derivarEstado(p, evs, base.c, fim).noRol;
+    if (atual || derivarEstado(p, evs, base.c, fimAnterior).noRol || eventosValidos(evs).some((e) => e.data >= inicio && e.data <= fim)) lista.set(chave, { chave, nome: p.congregacao.trim(), doRol: true, atual });
+  }
+  for (const [chave, a] of Object.entries(anexos)) if (!lista.has(chave)) lista.set(chave, { chave, nome: a.nome, doRol: false, atual: true });
   return [...lista.values()].filter((x) => !anexos[x.chave]?.oculta).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 /** Nomes das congregações do relatório daquele ano (para o relatório do ministro). */
-export const congregacoesDoAno = (ano) => listaCongregacoes(ano).map((a) => a.nome);
+export const congregacoesDoAno = (ano) => listaCongregacoes(ano).filter((a) => a.atual).map((a) => a.nome);
+
+/** Rol da sede e de cada congregação, com o que foi digitado em cada relatório (para as estatísticas, que os somam). */
+export function rolPorComunidade(ano, base) {
+  const sv = salvos(ano);
+  const lista = listaCongregacoes(ano, base, sv.anexos);
+  const div = divisao(base, lista);
+  return [null, ...lista.map((x) => x.chave)].map((chave) => ({
+    ...movimentoRol(ano, { ...base, pessoas: base.pessoas.filter((p) => div.de(p.id) === chave) }),
+    digitados: (chave ? sv.anexos[chave]?.valores : sv.valores) ?? {},
+  }));
+}
 
 /** O que o Rol sabe de uma congregação, pelos membros que têm o nome dela na ficha. */
-function calcularCongregacao(ano, { chave, nome }, base, igreja) {
-  const { inicio, fim, fimAnterior } = referencias(ano);
-  const v = { ident_nome: /^congrega/i.test(nome) ? nome : `Congregação ${nome}`, atualizacao_rol: 'sim' };
+function calcularCongregacao(ano, { chave, nome, doRol }, base, div, igreja) {
+  const fixos = { ident_nome: /^congrega/i.test(nome) ? nome : `Congregação ${nome}`, atualizacao_rol: 'sim' };
   // Do mesmo presbitério, com o mesmo secretário (o do Conselho da igreja): pode ser trocado.
-  for (const id of CAMPOS.keys()) if (/^(sec_|local$|data$|ident_(sigla_)?(sinodo|presbiterio)$)/.test(id)) v[id] = igreja[id];
-  const daqui = base.pessoas.filter((p) => p.congregacao?.trim() && chaveCongregacao(p.congregacao) === chave);
-  if (!daqui.length) return { valores: v, mandatosVencer: [], conferencia: { transcricoes: 0, restauracoesNoRol: 0 } };
-  const ids = new Set(daqui.map((p) => p.id));
-  const rol = movimentoRol(ano, { ...base, pessoas: daqui });
-  Object.assign(v, rol.valores);
-  const emExercicio = (oficio) => oficiosDetalhados(fim).filter((o) => o.oficio === oficio && o.situacao === 'exercicio' && ids.has(o.pessoa_id)).length;
-  v.presbiteros = emExercicio('presbitero');
-  v.diaconos = emExercicio('diacono');
-  const vencer = mandatosAVencer(ano).filter((m) => ids.has(m.pessoa_id));
-  Object.assign(v, resumoMandatos(vencer));
-  const visitas = db().prepare("SELECT pessoa_id, visitante_tipo FROM visitas WHERE status = 'realizada' AND realizada_em BETWEEN ? AND ?").all(inicio, fim).filter((x) => ids.has(x.pessoa_id));
-  v.visitas_oficiais = visitas.filter((x) => ['presbitero', 'diacono'].includes(x.visitante_tipo)).length;
-  v.visitas_outros = visitas.filter((x) => (x.visitante_tipo ?? 'outro') === 'outro').length;
-  // Escola Dominical: só quando há matrículas de gente da congregação (sem elas, o Rol não sabe se há escola lá).
-  const alunos = (papel, de, ate) => new Set(db().prepare('SELECT pessoa_id FROM ebd_matriculas WHERE papel = ? AND inicio <= ? AND (fim IS NULL OR fim >= ?)').all(papel, ate, de).map((m) => m.pessoa_id).filter((id) => ids.has(id))).size;
-  const ed = { professores_ed: alunos('professor', fim, fim), alunos_ed: alunos('aluno', inicio, fim), alunos_ed_anterior: alunos('aluno', `${ano - 1}-01-01`, fimAnterior) };
-  if (ed.professores_ed || ed.alunos_ed || ed.alunos_ed_anterior) Object.assign(v, ed);
-  return { valores: v, mandatosVencer: vencer.map(comNomeETitulo), conferencia: { transcricoes: rol.transcricoes, restauracoesNoRol: rol.restauracoes.t } };
+  for (const id of CAMPOS.keys()) if (/^(sec_|local$|data$|ident_(sigla_)?(sinodo|presbiterio)$)/.test(id)) fixos[id] = igreja[id];
+  const { valores: v, ...resto } = contagens(ano, base, div, chave);
+  // Zero só vale quando o Rol tem como saber: sem gente dela no rol, nada; o que não se liga a ninguém, só se houver.
+  for (const id of Object.keys(v)) if ((!doRol || /^(ceia_|atividades_|dep_|escolas_|professores_|alunos_)/.test(id)) && !(typeof v[id] === 'object' ? v[id].t : v[id])) delete v[id];
+  return { valores: { ...v, ...fixos }, ...resto };
 }
 
 /** O relatório pronto para a tela: o que o Rol sabe, com o que foi escrito por cima. */
 export function relatorio(ano) {
   const base = baseRol();
-  const calc = calcular(ano, base);
   const sv = salvos(ano);
   const anteriores = db().prepare('SELECT ano FROM relatorios_anuais WHERE ano < ? ORDER BY ano DESC').all(ano).map((x) => ({ ano: x.ano, ...salvos(x.ano) }));
   const lista = listaCongregacoes(ano, base, sv.anexos);
-  calc.valores.congregacoes = lista.length;
+  const div = divisao(base, lista);
+  const calc = calcular(ano, base, div);
+  calc.valores.congregacoes = lista.filter((x) => x.atual).length;
   const { valores, calculados, ajustados, doAnoAnterior } = juntar(CAMPOS, calc.valores, sv.valores, anteriores.map((a) => a.valores));
   const anexos = lista.map((x) => {
-    const { valores: doRol, ...resto } = calcularCongregacao(ano, x, base, valores);
+    const { valores: doRol, ...resto } = calcularCongregacao(ano, x, base, div, valores);
     const antes = anteriores.map((a) => ({ ano: a.ano, valores: a.anexos[x.chave]?.valores ?? {} }));
     return { ...x, ...resto, ...juntar(CAMPOS_CONGREGACAO, doRol, sv.anexos[x.chave]?.valores ?? {}, antes.map((a) => a.valores)), anterior: antes.find((a) => a.ano === ano - 1)?.valores ?? {} };
   });

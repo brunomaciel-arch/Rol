@@ -14,12 +14,17 @@ import { nuvem } from '../nuvem/instancia.js';
 import { abrirComSenha, ehArquivoProtegido, arquivoTemRecuperacao } from '../cripto.js';
 import { configuracaoExterna, definirPastaExterna, copiarParaExterna, backupExternoAoAbrir, backupExternoAoFechar } from '../protecao.js';
 import { registrarErro } from '../registro.js';
+import { AREAS, conteudoArea } from '../areas.js';
 import { TIPOS, SITUACOES, FUNCOES, CARGOS_ORGAO, MATERIAS_ASSEMBLEIA } from '../regras/catalogo.js';
 
 export const sistema = Router();
 const TABELAS = ['igreja', 'pessoas', 'movimentacoes', 'oficios', 'mandatos', 'cargos', 'assembleias', 'atos_pastorais', 'licencas_pastorais', 'cadastros_pendentes',
   'modelos', 'documentos', 'livros_atas', 'atas', 'ata_movimentacoes', 'grupos', 'grupo_participacoes', 'visitas', 'visitacao_responsaveis', 'relatorios_anuais', 'correspondencias', 'anexos',
-  'ebd_classes', 'ebd_matriculas', 'ebd_aulas', 'ebd_presencas', 'atividades', 'atividade_registros'];
+  'ebd_classes', 'ebd_matriculas', 'ebd_aulas', 'ebd_presencas', 'atividades', 'atividade_registros',
+  'areas_protegidas', 'meta']; // a tesouraria e o gabinete vão cifrados, como estão na base
+/** Só dizem respeito à senha ou ao computador de origem: não vão na exportação aberta nem voltam dela. */
+const META_LOCAL = /^(senha|recuperacao_em|versao_esquema|ultimo_acesso|form_pasta|backup_externo_.*)$/;
+const daMeta = (tabela, linha) => tabela !== 'meta' || !META_LOCAL.test(linha.chave);
 /** Pasta de onde veio o arquivo escolhido (para achar os anexos de um backup externo ao lado dele). */
 function pastaDeOrigem(req) {
   try {
@@ -219,7 +224,7 @@ sistema.get('/status', (_req, res) => {
     const s = fs.statfsSync(DIR_DADOS);
     disco = { livre: s.bavail * s.bsize, total: s.blocks * s.bsize };
   } catch { /* plataforma sem statfs */ }
-  const contagens = Object.fromEntries(TABELAS.slice(1).map((t) => [t, db().prepare(`SELECT COUNT(*) n FROM ${t}`).get().n]));
+  const contagens = Object.fromEntries(TABELAS.slice(1).filter((t) => t !== 'meta').map((t) => [t, db().prepare(`SELECT COUNT(*) n FROM ${t}`).get().n]));
   res.json({
     perfil: perfil(),
     arquivo: arq,
@@ -233,6 +238,7 @@ sistema.get('/status', (_req, res) => {
     versaoEsquema: VERSAO_ESQUEMA,
     ultimoBackup: db().prepare('SELECT ultimo_backup FROM igreja WHERE id = 1').get().ultimo_backup,
     contagens,
+    areas: db().prepare('SELECT area FROM areas_protegidas ORDER BY area DESC').all().map((a) => ({ area: a.area, rotulo: AREAS[a.area].rotulo })),
     disco,
     host: os.hostname(),
     backups: listarBackups().slice(0, 15),
@@ -286,7 +292,9 @@ sistema.post('/exportar', async (req, res) => {
     nome = `${base}_SEM-PROTECAO.db`;
   } else if (formato === 'json') {
     const dados = { formato: 'secretaria-ipb', versao: VERSAO_ESQUEMA, exportado_em: new Date().toISOString(), perfil: perfil(), tabelas: {} };
-    for (const t of TABELAS) dados.tabelas[t] = db().prepare(`SELECT * FROM ${t}`).all().map(paraJson);
+    for (const t of TABELAS) dados.tabelas[t] = db().prepare(`SELECT * FROM ${t}`).all().filter((l) => daMeta(t, l)).map(paraJson);
+    // Para outro sistema poder ler: cada área vai também aberta, só com a senha dela.
+    for (const [area, senha] of Object.entries(req.body.areas ?? {})) if (senha) (dados.areas_abertas ??= {})[area] = conteudoArea(area, senha);
     dados.tabelas.anexos_bytes = [...conteudosAnexos(db(), perfil())].map(paraJson);
     corpo = Buffer.from(JSON.stringify(dados, null, 1));
     nome = `${base}_SEM-PROTECAO.json`;
@@ -310,6 +318,12 @@ function imagemDeUpload(buf) {
   return jsonParaImagem(json);
 }
 
+/** Exportação JSON feita até a 1.8.1, sem as áreas protegidas. */
+function semAreas(buf) {
+  if (ehArquivoProtegido(buf) || buf.subarray(0, 15).toString() === 'SQLite format 3') return false;
+  return !JSON.parse(buf.toString('utf8')).tabelas?.areas_protegidas;
+}
+
 function jsonParaImagem(json) {
   if (json?.formato !== 'secretaria-ipb' || !json.tabelas?.pessoas) throw erro(422, 'JSON não reconhecido como exportação do Rol.');
   const schema = fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
@@ -324,8 +338,9 @@ function jsonParaImagem(json) {
     for (const tabela of [...TABELAS, 'anexos_bytes']) {
       const cols = new Set(t.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name));
       for (const linha of json.tabelas[tabela] || []) {
+        if (!daMeta(tabela, linha)) continue;
         const chaves = Object.keys(linha).filter((k) => cols.has(k));
-        t.prepare(`INSERT INTO ${tabela} (${chaves.join(',')}) VALUES (${chaves.map((k) => ':' + k).join(',')})`)
+        t.prepare(`INSERT ${tabela === 'meta' ? 'OR REPLACE ' : ''}INTO ${tabela} (${chaves.join(',')}) VALUES (${chaves.map((k) => ':' + k).join(',')})`)
           .run(Object.fromEntries(chaves.map((k) => [k, doJson(linha[k])])));
       }
     }
@@ -351,7 +366,11 @@ sistema.post('/restaurar', raw({ type: () => true, limit: '500mb' }), (req, res)
   if (!Buffer.isBuffer(buf) || buf.length < 100) throw erro(400, 'Envie um arquivo .sipb, .db ou .json.');
   const imagem = ehArquivoProtegido(buf) ? abrirComSenha(buf, req.get('x-senha')).dados : imagemDeUpload(buf);
   const seguranca = path.basename(backupLocal('antes-restauracao'));
+  // Até a 1.8.1 o JSON saía sem a tesouraria e o gabinete: ficam os desta igreja, em vez de se perderem.
+  const mantidas = semAreas(buf) ? db().prepare('SELECT * FROM areas_protegidas').all() : [];
   substituirConteudo(imagem, pastaDeOrigem(req));
-  res.json({ ok: true, seguranca });
+  for (const a of mantidas) db().prepare('INSERT INTO areas_protegidas (area, dados, criado_em, atualizado_em, recuperacao_em) VALUES (:area, :dados, :criado_em, :atualizado_em, :recuperacao_em)').run(a);
+  if (mantidas.length) persistir();
+  res.json({ ok: true, seguranca, areasMantidas: mantidas.map((a) => AREAS[a.area].rotulo) });
 });
 

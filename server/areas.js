@@ -142,6 +142,29 @@ export function abrirArea(area, senha) {
   return { ok: true };
 }
 
+/** Conteúdo da área em tabelas, para a exportação aberta. Exige a senha dela, mesmo com a área já aberta. */
+export function conteudoArea(area, senha) {
+  validarArea(area);
+  conferirEspera(area);
+  const l = linha(area);
+  if (!l) throw erro(404, `${AREAS[area].rotulo}: ainda não foi usada nesta igreja.`);
+  let dados;
+  try {
+    ({ dados } = abrirComCofre(Buffer.from(l.dados), senha, ['senha']));
+  } catch (e) {
+    if (e.status !== 401) throw e;
+    registrarFalha(area);
+    throw erro(401, `${AREAS[area].rotulo}: senha incorreta.`, { codigo: 'SENHA_INCORRETA' });
+  }
+  const banco = bancoDaArea(area, dados);
+  try {
+    const nomes = banco.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'meta' ORDER BY name").all();
+    return Object.fromEntries(nomes.map(({ name }) => [name, banco.prepare(`SELECT * FROM "${name}"`).all()]));
+  } finally {
+    banco.close();
+  }
+}
+
 /** Esqueceu a senha: a chave de recuperação abre a área e define uma senha nova. */
 export function redefinirSenha(area, chaveRecuperacao, novaSenha) {
   validarArea(area);

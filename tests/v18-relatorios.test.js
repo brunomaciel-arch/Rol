@@ -219,7 +219,8 @@ test('cada congregação tem o seu arquivo: anexo, cadastro e estatística só d
   assert.deepEqual(c.valores.adm_com_transferencia, { h: 0, m: 1, t: 1 });
   assert.deepEqual(c.valores.adm_nc_batismo, { h: 1, m: 0, t: 1 });
   assert.deepEqual(c.valores.com_atual, { h: 0, m: 2, t: 2 });
-  assert.ok(r.valores.com_atual.t > c.valores.com_atual.t, 'o rol da igreja inclui o das congregações');
+  assert.deepEqual(r.valores.com_atual, { h: 2, m: 0, t: 2 }, 'o da igreja conta só a sede');
+  assert.equal(r.valores.adm_nc_batismo.t, 0);
   assert.equal(c.valores.ident_sinodo, 'Sínodo Teste');
   // Sem membros no rol, a estatística da congregação fica por preencher (o Rol não inventa zeros).
   assert.equal(r.anexos.find((a) => a.chave === 'boa-vista').calculados.com_atual, undefined);
@@ -252,6 +253,72 @@ test('cada congregação tem o seu arquivo: anexo, cadastro e estatística só d
   const { db } = await import('../server/db.js');
   db().prepare("UPDATE relatorios_anuais SET valores = json_set(valores, '$.tipo_comunidade', 'presbiteriana') WHERE ano = ?").run(ANO);
   assert.equal(abrir(await ok('POST', '/relatorio-anual/planilha', { ano: ANO })).folha(0).valor('G8'), 'IP Teste Relatório');
+});
+
+test('sede e congregações: cada número em um só relatório, e a estatística soma todos', async () => {
+  const y = ANO;
+  const pina = (nome, extra = {}) => ({ nome, nascimento: '1970-01-01', genero: 'F', congregacao: 'congregação do PINA', ...extra });
+  const membro = async (pessoa, data = `${y - 2}-02-02`) => (await ok('POST', '/membros', { pessoa, admissao: { tipo: 'profissao_fe_batismo', data } })).id;
+  const antes = await ok('GET', `/relatorio-anual/${y}`);
+  const dela = (r) => r.anexos.find((a) => a.chave === 'pina').valores;
+  const [pres, saf1, saf2] = [await membro(pina('Gil Pina', { genero: 'M' })), await membro(pina('Hilda Pina')), await membro(pina('Iara Pina'))];
+  const daSede = await membro({ nome: 'Joel Sede', nascimento: '1970-01-01', genero: 'M', congregacao: 'Sede' });
+  const { db } = await import('../server/db.js');
+  for (const id of [pres, daSede]) {
+    const o = db().prepare("INSERT INTO oficios (pessoa_id, oficio) VALUES (?, 'presbitero')").run(id).lastInsertRowid;
+    db().prepare("INSERT INTO mandatos (oficio_id, funcao, inicio, fim_previsto) VALUES (?, 'presbitero', ?, ?)").run(o, `${y - 4}-03-01`, `${y + 1}-03-01`);
+  }
+  // Uma SAF só com gente da congregação é dela; a que tem gente dos dois lugares é da igreja, inteira.
+  const grupo = (nome, sigla, ids) => {
+    const g = db().prepare("INSERT INTO grupos (tipo, nome, sigla) VALUES ('sociedade', ?, ?)").run(nome, sigla).lastInsertRowid;
+    for (const id of ids) db().prepare('INSERT INTO grupo_participacoes (grupo_id, pessoa_id, funcao, inicio) VALUES (?, ?, ?, ?)').run(g, id, 'Membro', `${y}-01-10`);
+  };
+  grupo('SAF do bairro', 'SAF', [saf1, saf2]);
+  grupo('UPH', 'UPH', [pres, daSede]);
+  db().prepare("INSERT INTO visitas (pessoa_id, visitante_tipo, status, realizada_em) VALUES (?, 'presbitero', 'realizada', ?), (?, 'presbitero', 'realizada', ?)").run(saf1, `${y}-05-05`, daSede, `${y}-05-05`);
+
+  let r = await ok('GET', `/relatorio-anual/${y}`);
+  const c = dela(r);
+  assert.equal(c.com_atual.t, dela(antes).com_atual.t + 3);
+  assert.equal(r.valores.com_atual.t, antes.valores.com_atual.t + 1, '“Sede” na ficha é da sede, não uma congregação');
+  assert.ok(!r.anexos.some((a) => a.chave === 'sede'));
+  assert.deepEqual([r.valores.presbiteros - antes.valores.presbiteros, c.presbiteros], [1, 1]);
+  assert.equal(c.mandatos_quais, 'Gil Pina');
+  assert.doesNotMatch(r.valores.mandatos_quais, /Gil/);
+  // (nos calculados: outro teste digitou a SAF da congregação)
+  const k = r.anexos.find((a) => a.chave === 'pina').calculados;
+  assert.deepEqual([r.valores.dep_saf_n, k.dep_saf_n, k.dep_saf_m, r.valores.dep_uph_n, r.valores.dep_uph_m, c.dep_uph_n], [0, 1, 2, 1, 2, undefined]);
+  assert.deepEqual([r.valores.visitas_oficiais - antes.valores.visitas_oficiais, c.visitas_oficiais], [1, 1]);
+
+  // Os dois juntos dão a igreja inteira nas estatísticas, também com um total digitado na congregação.
+  await ok('PUT', `/relatorio-anual/${y}`, { valores: {}, anexos: { pina: { com_anterior: null, com_atual: null } } });
+  r = await ok('GET', `/relatorio-anual/${y}`);
+  const estat = async () => (await ok('GET', '/estatisticas/membros?anos=10')).anos.find((a) => a.ano === y);
+  const soma = (campo) => r.valores[campo].t + r.anexos.reduce((t, a) => t + (a.valores[campo]?.t ?? 0), 0);
+  let e = await estat();
+  assert.equal(e.rol.comungantes, soma('com_atual'));
+  assert.equal(e.rol.naoComungantes, soma('nc_atual'));
+  await ok('PUT', `/relatorio-anual/${y}`, { valores: {}, anexos: { pina: { com_atual: { h: 10, m: 20 } } } });
+  assert.equal((await estat()).rol.comungantes, e.rol.comungantes - dela(r).com_atual.t + 30);
+  await ok('PUT', `/relatorio-anual/${y}`, { valores: {}, anexos: { pina: { com_atual: null } } });
+
+  // Retirada do relatório, a gente dela passa a contar na igreja: ninguém some.
+  const sem = await ok('DELETE', `/relatorio-anual/${y}/anexos/pina`);
+  assert.equal(sem.valores.com_atual.t, r.valores.com_atual.t + dela(r).com_atual.t);
+  await ok('POST', `/relatorio-anual/${y}/anexos`, { nome: 'Pina' });
+  assert.equal((await ok('GET', `/relatorio-anual/${y}`)).valores.com_atual.t, r.valores.com_atual.t);
+
+  // Congregação em que a última pessoa saiu durante o ano: o relatório dela mostra a saída, mas ela já não é contada.
+  const ultimo = await membro({ nome: 'Lia Farol', nascimento: '1950-01-01', genero: 'F', congregacao: 'Farol' });
+  await ok('POST', `/membros/${ultimo}/movimentacoes`, { tipo: 'falecimento', data: `${y}-08-08`, confirmar: true });
+  const f = await ok('GET', `/relatorio-anual/${y}`);
+  const farol = f.anexos.find((a) => a.chave === 'farol').valores;
+  assert.deepEqual([farol.com_anterior.t, farol.dem_com_falecimento.t, farol.com_atual.t], [1, 1, 0]);
+  assert.equal(f.valores.congregacoes, r.valores.congregacoes);
+  assert.equal(f.valores.dem_com_falecimento.t, r.valores.dem_com_falecimento.t);
+  // Desfaz os oficiais, para os próximos testes.
+  db().prepare('DELETE FROM mandatos').run();
+  db().prepare('DELETE FROM oficios').run();
 });
 
 test('formulário completo: nomes dos mandatos, caixas postais, telefone da igreja e reuniões da congregação', async () => {

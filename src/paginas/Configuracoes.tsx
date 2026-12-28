@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Database, Download, FileJson, HardDrive, ShieldCheck, Upload, Save, Lock, AlertTriangle, KeyRound, Eye, WifiOff, FolderOpen } from 'lucide-react';
 import { api, ApiErro, ehArquivoProtegido, ponte } from '../lib/api';
+import { CampoSenha } from '../components/PortaoArea';
 import { CartaoSenha, PedirSenha } from '../components/Senha';
 import { useApp, useDados, useToast } from '../lib/contexto';
 import { bytes, tempoDesde } from '../lib/formato';
@@ -24,6 +25,7 @@ interface Status {
   disco: { livre: number; total: number } | null;
   backups: { arquivo: string; tamanho: number; criado: string }[];
   cifra: string;
+  areas: { area: string; rotulo: string }[];
 }
 
 const REGRAS: { k: string; rotulo: string; base: string; sufixo: string; min: number; max: number }[] = [
@@ -128,7 +130,11 @@ function Armazenamento() {
   const [exportar, setExportar] = useState<'protegido' | 'json' | 'db' | null>(null);
   const [restaurar, setRestaurar] = useState<{ arquivo: File; protegido: boolean } | null>(null);
   const [semAusentes, setSemAusentes] = useState(false);
-  useEffect(() => setSemAusentes(false), [exportar]);
+  const [senhasAreas, setSenhasAreas] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setSemAusentes(false);
+    setSenhasAreas({});
+  }, [exportar]);
   const [senhaVista, setSenhaVista] = useState<string | null>(null);
   const [trabalhando, setTrabalhando] = useState(false);
 
@@ -140,7 +146,7 @@ function Armazenamento() {
   const confirmarExportacao = async (senha: string) => {
     let caminho: string | null;
     try {
-      caminho = await api.exportar(exportar!, senha, semAusentes);
+      caminho = await api.exportar(exportar!, senha, semAusentes, exportar === 'json' ? senhasAreas : undefined);
     } catch (e) {
       if ((e as ApiErro).codigo !== 'ANEXOS_AUSENTES') throw e;
       setSemAusentes(true);
@@ -165,8 +171,9 @@ function Armazenamento() {
     if (!restaurar) return;
     setTrabalhando(true);
     try {
-      const r = await api.post<{ seguranca: string }>('/sistema/restaurar', restaurar.arquivo, senha ? { 'x-senha': senha } : undefined);
+      const r = await api.post<{ seguranca: string; areasMantidas: string[] }>('/sistema/restaurar', restaurar.arquivo, senha ? { 'x-senha': senha } : undefined);
       toast('ok', `Dados restaurados. Cópia do estado anterior: ${r.seguranca}`);
+      if (r.areasMantidas.length) toast('info', `O arquivo não trazia ${r.areasMantidas.join(' e ')}: ficou o que já estava nesta igreja.`);
       setRestaurar(null);
       atualizar();
     } catch (e) {
@@ -273,6 +280,17 @@ function Armazenamento() {
             <AlertTriangle className="size-4 shrink-0 text-amber-400" />
             O arquivo exportado não terá proteção: qualquer pessoa que o obtiver poderá ler os dados dos membros. Use apenas para levar os dados a outro sistema, e apague-o depois.
           </p>
+        )}
+        {exportar !== 'protegido' && !!s?.areas.length && (
+          <div className="mb-5 space-y-3 text-sm text-chumbo-300">
+            <p>{s.areas.map((a) => a.rotulo).join(' e ')} {s.areas.length > 1 ? 'vão' : 'vai'} no arquivo ainda sob a senha própria: ao restaurá-lo no Rol, tudo volta.</p>
+            {exportar === 'json' && (
+              <>
+                <p>Para que outro sistema também possa ler, digite a senha da área. É opcional, e ela sairá sem proteção.</p>
+                {s.areas.map((a) => <CampoSenha key={a.area} rotulo={`${a.rotulo} (opcional)`} valor={senhasAreas[a.area] ?? ''} aoMudar={(v) => setSenhasAreas((x) => ({ ...x, [a.area]: v }))} autoComplete="off" />)}
+              </>
+            )}
+          </div>
         )}
       </PedirSenha>
 

@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('secretaria', {
   /** Pedido aos dados: { metodo, url, corpo?, binario?, cabecalhos? } → { status, corpo } */
   api: (pedido) => ipcRenderer.invoke('api', pedido),
   /** Exporta todos os dados da igreja aberta (exige a senha) para um arquivo escolhido. */
-  exportar: (formato, senha, semAnexosAusentes) => ipcRenderer.invoke('exportar', { formato, senha, semAnexosAusentes: !!semAnexosAusentes }),
+  exportar: (formato, senha, semAnexosAusentes, areas) => ipcRenderer.invoke('exportar', { formato, senha, semAnexosAusentes: !!semAnexosAusentes, areas }),
   /** Caminho no disco de um arquivo que o usuário escolheu. */
   caminhoDe: (f) => {
     try {

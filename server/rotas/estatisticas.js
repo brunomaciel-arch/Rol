@@ -1,11 +1,12 @@
 // Estatísticas: entradas e saídas de membros por ano, Escola Dominical e atividades.
 //
-// Os números dos membros são os mesmos do Relatório ao Presbitério (calculados do histórico ou
-// digitados para aquele ano), para as duas telas nunca se contradizerem.
+// Os números dos membros são os dos relatórios anuais ao Presbitério (calculados do histórico ou digitados
+// para aquele ano), para as duas telas nunca se contradizerem. Aqui a igreja aparece inteira: a sede somada
+// às congregações, que nos relatórios vão separadas.
 
 import { Router } from 'express';
 import { db, erro } from '../db.js';
-import { baseRol, movimentoRol, referencias, salvos } from '../relatorio.js';
+import { baseRol, referencias, rolPorComunidade } from '../relatorio.js';
 import { AULAS_SQL, faltando, matriculados } from '../ebd.js';
 import { CATEGORIAS } from './atividades.js';
 import { TIPOS } from '../regras/catalogo.js';
@@ -28,13 +29,11 @@ const CAMPO_ROL = /^(adm|dem)_|_(atual|anterior)$|^rol_separado$/;
 
 /** Entradas e saídas de um ano. Quem já estava no rol e professou a fé (ou foi restaurado) não é entrada. */
 function membrosDoAno(ano, base) {
-  const calc = movimentoRol(ano, base);
-  const digitados = Object.entries(salvos(ano).valores).filter(([k, v]) => CAMPO_ROL.test(k) && v && typeof v === 'object');
-  const v = { ...calc.valores, ...Object.fromEntries(digitados) };
-  const ajustou = (k) => digitados.some(([x]) => x === k);
+  const partes = rolPorComunidade(ano, base).map((p) => ({ ...p, digitados: Object.fromEntries(Object.entries(p.digitados).filter(([k, v]) => CAMPO_ROL.test(k) && v && typeof v === 'object')) }));
+  const v = Object.fromEntries(Object.keys(partes[0].valores).map((k) => [k, mais(...partes.map((p) => p.digitados[k] ?? p.valores[k]))]));
 
   const passagens = v.dem_nc_profissao;
-  const restNoRol = ajustou('adm_com_restauracao') ? zero() : calc.restauracoes;
+  const restNoRol = mais(...partes.map((p) => (p.digitados.adm_com_restauracao ? null : p.restauracoes)));
   const profissao = menos(v.adm_com_profissao, passagens);
   // O que exceder as profissões de fé simples veio de "profissão de fé e batismo".
   const resto = menos(passagens, v.adm_com_profissao);
@@ -58,22 +57,23 @@ function membrosDoAno(ano, base) {
   return {
     ano,
     emCurso: referencias(ano).emCurso,
-    digitado: digitados.length > 0,
+    digitado: partes.some((p) => Object.keys(p.digitados).length),
     entradas: mais(...entradas.map((x) => x[1])),
     saidas: mais(...saidas.map((x) => x[1])),
     porEntrada: lista(entradas),
     porSaida: lista(saidas),
     passagens,
-    transcricoes: calc.transcricoes,
+    transcricoes: partes.reduce((s, p) => s + p.transcricoes, 0),
     rol: { comungantes: v.com_atual.t, naoComungantes: v.nc_atual.t, total: rol.t, separado: v.rol_separado.t },
-    pessoas: calc.pessoas,
+    pessoas: partes.flatMap((p) => p.pessoas).sort((a, b) => (a.data < b.data ? -1 : 1)),
   };
 }
 
 function primeiroAno() {
   const naoContam = Object.keys(TIPOS).filter((t) => TIPOS[t].estatistica === false);
   const ev = db().prepare(`SELECT MIN(data) d FROM movimentacoes WHERE tipo NOT IN (${naoContam.map(() => '?').join(',')})`).get(...naoContam).d;
-  const salvosRol = db().prepare('SELECT ano, valores FROM relatorios_anuais ORDER BY ano').all().find((r) => Object.keys(JSON.parse(r.valores)).some((k) => CAMPO_ROL.test(k)))?.ano;
+  const salvosRol = db().prepare('SELECT ano, valores, anexos FROM relatorios_anuais ORDER BY ano').all()
+    .find((r) => [JSON.parse(r.valores), ...Object.values(JSON.parse(r.anexos || '{}')).map((a) => a.valores ?? {})].some((v) => Object.keys(v).some((k) => CAMPO_ROL.test(k))))?.ano;
   return Math.min(ev ? Number(ev.slice(0, 4)) : anoAtual(), salvosRol ?? anoAtual());
 }
 

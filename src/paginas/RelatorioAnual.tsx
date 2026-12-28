@@ -285,11 +285,15 @@ function Escolher({ rel, r, ano, cong, salvar, aoEscolher }: { rel: RelatorioIgr
       toast('erro', (e as ApiErro).message);
     }
   };
-  const opcoes = [{ chave: null as string | null, nome: rel.igreja.nome, texto: 'Igreja' }, ...rel.anexos.map((a) => ({ chave: a.chave as string | null, nome: a.nome, texto: 'Congregação' }))];
+  const noRol = (v: Valores) => (vazio(v.com_atual) && vazio(v.nc_atual) ? '' : `, ${hmt(v.com_atual).t + hmt(v.nc_atual).t} no rol`);
+  const opcoes = [
+    { chave: null as string | null, nome: rel.igreja.nome, texto: `Igreja${rel.anexos.length ? ' (sede)' : ''}${noRol(rel.valores)}` },
+    ...rel.anexos.map((a) => ({ chave: a.chave as string | null, nome: a.nome, texto: `Congregação${noRol(a.valores)}` })),
+  ];
   return (
     <Cartao
       titulo="Este relatório é de"
-      subtitulo="Cada um tem o seu arquivo, com o cadastro e a estatística dele."
+      subtitulo="Cada um tem o seu arquivo e conta só o que é seu: os membros da congregação não entram nos números da igreja."
       className="mb-6"
       acao={
         <div className="flex gap-1">
@@ -315,7 +319,7 @@ function Escolher({ rel, r, ano, cong, salvar, aoEscolher }: { rel: RelatorioIgr
         </Campo>
       </Dialogo>
       <Confirmar aberto={retirar} titulo="Retirar a congregação" acao="Retirar" aoFechar={() => setRetirar(false)} aoConfirmar={remover}>
-        <p>{cong?.nome} sai dos relatórios de {ano}. As fichas dos membros não mudam, e você pode acrescentá-la de novo.</p>
+        <p>{cong?.nome} sai dos relatórios de {ano}, e os membros dela passam a contar no da igreja. As fichas não mudam, e você pode acrescentá-la de novo.</p>
       </Confirmar>
     </Cartao>
   );

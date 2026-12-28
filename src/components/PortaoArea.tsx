@@ -106,7 +106,7 @@ function Moldura({ icone, titulo, children }: { icone: ReactNode; titulo: string
   );
 }
 
-function CampoSenha({ rotulo, valor, aoMudar, autoComplete, dica, autoFocus }: { rotulo: string; valor: string; aoMudar: (v: string) => void; autoComplete: string; dica?: ReactNode; autoFocus?: boolean }) {
+export function CampoSenha({ rotulo, valor, aoMudar, autoComplete, dica, autoFocus }: { rotulo: string; valor: string; aoMudar: (v: string) => void; autoComplete: string; dica?: ReactNode; autoFocus?: boolean }) {
   const [ver, setVer] = useState(false);
   return (
     <Campo rotulo={rotulo} dica={dica}>

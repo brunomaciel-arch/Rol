@@ -173,3 +173,57 @@ test('histórico de visitas da ficha junta plano e atos pastorais', async () => 
   const h = await ok('GET', `/visitacao/historico/${ids.maria}`);
   assert.equal(h.visitas.length, 0);
 });
+
+test('exportação aberta: leva tudo, com a tesouraria e o gabinete, e nada se perde ao restaurar', async () => {
+  const { db } = await import('../server/db.js');
+  const exportar = (corpo) => app.atender({ metodo: 'POST', url: '/sistema/exportar', corpo: { senha: senhaIgreja, ...corpo } });
+  const restaurar = async (binario) => {
+    const r = await app.atender({ metodo: 'POST', url: '/sistema/restaurar', binario });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    return r.corpo;
+  };
+  const novas = { tesouraria: 'Tesouro#Export1', gabinete: 'Pastoral#Export1' };
+  db().prepare('DELETE FROM areas_protegidas').run();
+  for (const [area, senha] of Object.entries(novas)) {
+    await ok('POST', `/areas/${area}/fechar`);
+    await ok('POST', `/areas/${area}/criar`, { senha });
+  }
+  await ok('POST', '/gabinete/aconselhamentos', { status: 'esboco', data: `${ANO}-05-02`, vinculo: 'solto', tema: 'Tema sigiloso', anotacoes: 'Conteúdo sigiloso' });
+
+  // Toda tabela da base está no JSON: uma tabela nova esquecida na exportação reprova aqui.
+  const e = await exportar({ formato: 'json' });
+  assert.equal(e.status, 200, JSON.stringify(e.corpo));
+  const j = JSON.parse(e.binario.toString());
+  const tabelas = db().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
+  assert.deepEqual(tabelas.filter((t) => !(t in j.tabelas)), []);
+  assert.equal(j.tabelas.areas_protegidas.length, 2);
+  // Sem a senha das áreas, o conteúdo delas não aparece; a senha da igreja nunca aparece.
+  assert.equal(j.areas_abertas, undefined);
+  assert.doesNotMatch(e.binario.toString(), /sigiloso/);
+  const b = await exportar({ formato: 'db' });
+  for (const x of [e, b]) assert.ok(!x.binario.includes(senhaIgreja));
+
+  // Com a senha de cada área, elas vão também abertas; senha errada não exporta nada.
+  assert.equal((await exportar({ formato: 'json', areas: { gabinete: 'errada-mesmo' } })).status, 401);
+  const a = JSON.parse((await exportar({ formato: 'json', areas: novas })).binario.toString()).areas_abertas;
+  assert.equal(a.gabinete.aconselhamentos[0].anotacoes, 'Conteúdo sigiloso');
+  assert.ok(a.tesouraria.contas.length && a.tesouraria.categorias.length && Array.isArray(a.tesouraria.lancamentos));
+
+  const impressao = () => db().prepare("SELECT valor FROM meta WHERE chave = 'form_impressao'").get().valor;
+  const chave = impressao();
+  for (const x of [e, b]) {
+    db().prepare('DELETE FROM areas_protegidas').run();
+    db().prepare("UPDATE meta SET valor = 'outra' WHERE chave = 'form_impressao'").run();
+    assert.deepEqual((await restaurar(x.binario)).areasMantidas, []);
+    assert.equal(impressao(), chave, 'os formulários já enviados continuam valendo');
+    await ok('POST', '/areas/gabinete/abrir', { senha: novas.gabinete });
+    assert.equal((await ok('GET', '/gabinete/aconselhamentos')).length ?? 1, 1);
+    await ok('POST', '/areas/tesouraria/abrir', { senha: novas.tesouraria });
+    assert.equal((await ok('POST', '/sistema/senha/revelar')).senha, senhaIgreja);
+  }
+  // JSON da 1.8.1, sem as áreas: ficam as que já estavam na igreja.
+  delete j.tabelas.areas_protegidas;
+  delete j.tabelas.meta;
+  assert.deepEqual((await restaurar(Buffer.from(JSON.stringify(j)))).areasMantidas.sort(), ['Gabinete pastoral', 'Tesouraria']);
+  await ok('POST', '/areas/gabinete/abrir', { senha: novas.gabinete });
+});

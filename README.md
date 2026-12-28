@@ -94,7 +94,7 @@ O Windows pode mostrar o aviso do SmartScreen na primeira execução, porque o p
 - **Uma senha por igreja**, gerada ao acaso na criação (formato `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`, cerca de 118 bits, sem caracteres ambíguos) e **mostrada uma única vez** — o aplicativo só continua depois que se confirma que ela foi guardada, com opção de copiar ou salvar em arquivo.
 - **Arquivo cifrado:** cada igreja é um arquivo `.sipb` com o banco inteiro compactado e cifrado (AES-256-GCM; chave derivada da senha por scrypt). Ao abrir a igreja, o banco é decifrado **somente na memória**; cada alteração é gravada de volta, cifrada. Nenhum dado de membro fica em claro no disco. Qualquer adulteração do arquivo é detectada.
 - **Abrir a igreja exige a senha.** A tela inicial mostra apenas nome, cidade, presbitério e quantidade de membros.
-- **Exportar todos os dados exige a senha.** Formatos: *backup protegido* (`.sipb`, só abre com a senha) ou, para levar a outro sistema, *dados abertos* (`.json`/`.db`, sem proteção — o aplicativo avisa). Todos levam os arquivos anexados.
+- **Exportar todos os dados exige a senha.** Formatos: *backup protegido* (`.sipb`, só abre com a senha) ou, para levar a outro sistema, *dados abertos* (`.json`/`.db`, sem proteção — o aplicativo avisa). Todos levam os arquivos anexados, a tesouraria e o gabinete pastoral. Nos abertos, essas duas áreas continuam sob a senha delas; no `.json`, quem digitar a senha de cada uma as leva também em formato legível (`areas_abertas`).
 - **Chave de recuperação:** junto com a senha, cada igreja recebe uma segunda chave (`XXXX-…`, 8 grupos), para guardar **separada** da senha (por exemplo, com o presidente do Conselho). Na tela inicial, **Esqueci a senha** aceita essa chave: a igreja abre e a senha é mostrada. Tecnicamente, uma chave aleatória cifra os dados, e ela fica guardada no arquivo em dois "cofres" — um aberto pela senha, outro pela chave de recuperação. Pode ser gerada de novo em **Configurações → Chave de recuperação** (igrejas criadas antes da 1.1 começam sem ela; o Painel avisa).
 - **Revelar a senha:** com a igreja aberta, **Configurações → Senha da igreja → Revelar senha**. Sem senha, sem chave de recuperação e sem ninguém com a igreja aberta, **não há como recuperar os dados** — é o preço de a proteção ser real.
 - **Cópias automáticas:** uma por dia ao abrir a igreja, cifradas, em `dados/backups` (as 20 mais recentes), e uma antes de cada importação de planilha e de cada restauração. Os arquivos anexados não são repetidos em cada cópia: um anexo apagado continua em `dados/anexos` por 30 dias, e restaurar uma cópia nesse prazo o encontra.
@@ -136,7 +136,7 @@ Na *Área pastoral → Aconselhamentos*, protegida pela senha do gabinete: anota
 
 *Vida da igreja → Estatísticas*, com PDF e planilha:
 
-- **Membros**: entradas e saídas por ano, por forma, homens e mulheres e idade; saldo e tamanho do rol. São os mesmos números do relatório anual ao Presbitério. Não contam como entrada nem como saída: o não comungante que professa a fé e o afastado restaurado (já estavam no rol) e a transcrição do rol anterior.
+- **Membros**: entradas e saídas por ano, por forma, homens e mulheres e idade; saldo e tamanho do rol. São os números dos relatórios anuais ao Presbitério, com a sede e as congregações somadas. Não contam como entrada nem como saída: o não comungante que professa a fé e o afastado restaurado (já estavam no rol) e a transcrição do rol anterior.
 - **Anos anteriores ao Rol**: *Digitar totais de um ano*; os valores ficam no relatório daquele ano e podem voltar ao calculado.
 - **Escola Dominical**: alunos, média por domingo, frequência por classe e lista de estudos.
 - **Atividades**: quantas vezes, média, maior e menor presença, e comparação com o ano anterior.
@@ -283,12 +283,12 @@ tests/cadastros.test.js    5 cenários (família por vínculo, cadastro em abert
 tests/sistema.test.js      2 cenários (migração da pasta de dados)
 tests/recursos.test.js     10 cenários (formato compactado, recuperação, segunda pasta, planilha, cartas, atas e imutabilidade, funções, busca, registro)
 tests/v12.test.js          3 cenários (famílias e plano de visitação, lista para comunicação, relatório ao Presbitério)
-tests/v13-areas.test.js    7 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas)
+tests/v13-areas.test.js    8 cenários (senha das áreas, tesouraria, recuperação, sigilo, aconselhamentos, visitas, exportação completa)
 tests/v13-nuvem.test.js    13 cenários (envio com espera, offline, conflito, convite, versão mais nova, caixa de entrada, anexos)
 tests/v14-atas.test.js     5 cenários (extenso, destaques, seções e expediente, formato por livro, conferência)
 tests/temas.test.js        2 cenários (nomes aceitos, contraste do texto em cada tema)
 tests/v17-estatisticas.test.js 6 cenários (entradas e saídas, anos digitados, chamada, faltas, atividades, exportação)
-tests/v18-relatorios.test.js 14 cenários (edição de tudo, um arquivo por congregação, modelo em branco, Excel, relatório do ministro e sigilo)
+tests/v18-relatorios.test.js 15 cenários (edição de tudo, um arquivo por congregação, números separados da sede, modelo em branco, Excel, relatório do ministro e sigilo)
 tests/v15-documentos.test.js 9 cenários (ofício a partir da ata, baixa ao lavrar e responder, numeração, arquivos e backups, papel timbrado, JSON, requerimento)
 ```
 
@@ -363,7 +363,8 @@ Na **Área pastoral → Plano de visitação**. Os membros do rol são agrupados
 *Conselho e secretaria → Relatórios anuais*, em qualquer época do ano. O Rol preenche **os formulários da própria IPB** e entrega o **Excel** e o **PDF** deles.
 
 - **Igreja (CI art. 68):** Relatório do Conselho e Informações Cadastrais e Estatísticas (CSM-IPB 2021, v. 8.0).
-- **Congregações da igreja:** cada uma tem **o seu próprio arquivo**, com o Anexo – Congregação e o cadastro e a estatística dela. O Rol calcula o rol, os oficiais e as visitas de cada congregação pelos membros que têm o nome dela na ficha; endereço e contato se repetem do ano anterior. Uma congregação sem membros no rol pode ser acrescentada à mão.
+- **Congregações da igreja:** cada uma tem **o seu próprio arquivo**, com o Anexo – Congregação e o cadastro e a estatística dela. Endereço e contato se repetem do ano anterior. Uma congregação sem membros no rol pode ser acrescentada à mão.
+- **Números separados:** o relatório da igreja conta só a sede, e o de cada congregação, só o que é dela (rol, admissões e demissões, oficiais, mandatos, visitas, Escola Dominical e departamentos), pela congregação que está na ficha de cada pessoa. Sem congregação na ficha, a pessoa é da sede. Um departamento é da congregação quando só tem gente dela ou traz o nome dela; Santa Ceia e evangelização, quando o local ou o nome da atividade a cita.
 - **Ministro (CI art. 36):** Relatório do Ministro Presbiteriano (CSM/IPB 2022, v. 2.0). Atos, doutrinação e visitas vêm da Área pastoral; os dados pessoais, da ficha e do ano anterior; ao lado das perguntas aparece **o que ele planejou no ano passado**. Fica **sob a senha do gabinete pastoral**.
 - **Tudo pode ser editado.** Cada campo mostra de onde veio (*do Rol*, *do ano anterior*, *digitado*, *a preencher*). O que se escreve prevalece, fica salvo por ano e pode ser desfeito com um clique; apagar um campo do Rol deixa-o em branco no relatório. Nada disso altera o rol nem o cadastro da igreja.
 - **Conferência:** conta do rol, saldo negativo, pessoas sem sexo na ficha, fechamento das finanças e dízimo ao Supremo Concílio (10% de dízimos e ofertas).

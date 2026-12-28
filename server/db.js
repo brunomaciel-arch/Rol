@@ -446,7 +446,16 @@ export function statusRecuperacao() {
 
 /** Imagem SQLite em claro do estado atual — só para exportação autorizada com senha. */
 export function imagemAberta() {
-  return imagemComAnexos(db(), perfilAtivo);
+  const t = new DatabaseSync(':memory:');
+  try {
+    t.deserialize(new Uint8Array(imagemComAnexos(db(), perfilAtivo)));
+    // Quem encontrar este arquivo não deve ganhar com ele a senha dos outros. O VACUUM tira o texto das páginas.
+    t.exec("DELETE FROM meta WHERE chave IN ('senha', 'recuperacao_em')");
+    t.exec('VACUUM');
+    return Buffer.from(t.serialize());
+  } finally {
+    t.close();
+  }
 }
 
 export { ehArquivoProtegido };

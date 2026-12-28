@@ -183,7 +183,7 @@ function DigitarAno({ aberto, anoInicial, aoFechar, aoSalvar }: { aberto: boolea
   const toast = useToast();
   const [ano, setAno] = useState(String(anoInicial));
   const valido = /^\d{4}$/.test(ano) && Number(ano) >= 1900 && Number(ano) <= ANO;
-  const { dados: rel } = useDados<{ valores: Record<string, Hmt>; calculados: Record<string, Hmt>; ajustados: string[] }>(aberto && valido ? `/relatorio-anual/${ano}` : null, [aberto]);
+  const { dados: rel } = useDados<{ valores: Record<string, Hmt>; calculados: Record<string, Hmt>; ajustados: string[]; anexos: { nome: string }[] }>(aberto && valido ? `/relatorio-anual/${ano}` : null, [aberto]);
   const [f, setF] = useState<Record<string, Par>>({});
   const [salvando, setSalvando] = useState(false);
   useEffect(() => {
@@ -232,6 +232,7 @@ function DigitarAno({ aberto, anoInicial, aoFechar, aoSalvar }: { aberto: boolea
     >
       <Campo rotulo="Ano" className="w-28"><Entrada type="number" min={1900} max={ANO} value={ano} onChange={(e) => setAno(e.target.value)} /></Campo>
       {temHistorico && <p className="mt-4 rounded-md border border-amber-800/60 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">{ano} já tem lançamentos no Rol. O que você mudar aqui passa a valer no lugar deles, também no Relatório ao Presbitério.</p>}
+      {!!rel?.anexos.length && <p className="mt-4 text-xs text-chumbo-300">Aqui vão os totais da sede. Os de {rel.anexos.map((a) => a.nome).join(', ')} são somados a eles e se digitam em <Link to={`/relatorio-anual?ano=${ano}&parte=estatistica`} className="text-ouro-300 underline underline-offset-2 hover:text-ouro-200">Relatórios anuais</Link>.</p>}
       <div className="mt-5 space-y-5">
         {CAMPOS.map((g) => (
           <fieldset key={g.titulo}>

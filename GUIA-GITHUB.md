@@ -113,8 +113,8 @@ git add .
 git commit -m "Descreva a mudança"
 git push
 
-git tag -a v1.8.1 -m "Rol 1.8.1"
-git push origin v1.8.1
+git tag -a v1.8.2 -m "Rol 1.8.2"
+git push origin v1.8.2
 ```
 
 Sugestão de numeração:
